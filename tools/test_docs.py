@@ -17,6 +17,21 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("[English](README.en.md)", chinese)
         self.assertIn("[简体中文](README.md)", english)
 
+    def test_readmes_include_a_copyable_ai_development_prompt(self):
+        for name, heading, red_rule in (
+            ("README.md", "## AI 开发辅助", "编译失败不算红"),
+            ("README.en.md", "## AI-assisted development", "A compilation failure is not red"),
+        ):
+            with self.subTest(readme=name):
+                source = document(name)
+                self.assertIn(heading, source)
+                self.assertIn("CLAUDE.md", source)
+                self.assertIn("TDD", source)
+                self.assertIn(red_rule, source)
+                self.assertIn("docs/adr/", source)
+                self.assertIn("NVS", source)
+                self.assertIn("push", source)
+
     def test_readmes_link_hardware_requirements_and_preserve_demo_boundary(self):
         for name, boundary in (
             ("README.md", "不能控制真实磨豆机"),

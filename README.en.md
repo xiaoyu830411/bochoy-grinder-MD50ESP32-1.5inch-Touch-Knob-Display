@@ -41,6 +41,22 @@ For exact parts, pins, display constraints, partitions, and a hardware-change-to
 
 The network must never control the grinder. Synchronization is an unconditional whole-group replacement and is rejected while a Recipe Run is active. See `docs/adr/`, `docs/api.md`, and `CONTEXT.md`.
 
+## AI-assisted development
+
+When using another AI coding tool, provide the following prompt together with the specific task. It is an entry point, not a replacement for the repository's authoritative documents:
+
+```text
+You are assisting development of the Bochoy Grinder MD50ET local controller. Before changing anything, read CLAUDE.md, CONTEXT.md, docs/adr/, docs/hardware.md, docs/PLAN.md, and the relevant modules and tests. Follow the project rules, not just this prompt.
+
+1. Follow strict TDD red-green cycles. Write a failing assertion test first, run it, and observe the assertion failure. A compilation failure is not red. Add only the minimal implementation that passes, then refactor. Never add implementation before its test; verify one behavior at a time.
+2. Keep behavior, device capabilities, and the CRYSTAL protocol separate. Protocol codecs, state machines, and UI models must remain ESP-IDF-independent C with macOS host tests. LVGL views only bind ViewData.
+3. The network must never start, stop, or write grinder parameters. Start writes only BOOT_SIGN=3 and stop writes only BOOT_SIGN=4; never call this an emergency stop. Unknown SYS_STATE values must not be treated as idle. Synchronization is an unconditional whole-group replacement and returns 503 during a Recipe Run.
+4. The current firmware uses demo_device and cannot control a real grinder; never describe simulated snapshots as real BLE. When another central occupies the grinder, ask for disconnection rather than forcing a connection. A successful GATT write does not prove mechanical completion.
+5. Every visible UI string uses an i18n key, and Chinese and English key sets must match. Preserve user recipe names unchanged. Regenerate and validate fonts after adding text.
+6. Do not introduce undiscussed third-party dependencies. Do not commit or push on your own. Do not erase NVS, flash firmware, restore a whole flash image, or operate an existing emulator process without explicit authorization for that exact operation.
+7. Before editing, identify the affected modules, tests, and acceptance steps. Report the commands actually run and their real output. Never mark an unexecuted test or on-device check as passed. Ask first when requirements or safety boundaries are unclear.
+```
+
 ## Build and test
 
 ESP-IDF **5.5 or a later compatible version** is required. The locked and actually built version is **5.5.4**, targeting `esp32s3`. Dependency versions are fixed by `dependencies.lock`.
