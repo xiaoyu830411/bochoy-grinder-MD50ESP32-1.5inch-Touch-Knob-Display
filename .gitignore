@@ -1,0 +1,10 @@
+/build/
+/build-idf/
+/managed_components/
+/backups/
+/sdkconfig
+/sdkconfig.old
+.claude/
+.DS_Store
+__pycache__/
+*.py[cod]

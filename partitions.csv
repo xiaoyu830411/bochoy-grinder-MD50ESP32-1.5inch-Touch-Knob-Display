@@ -1,0 +1,5 @@
+# 16 MB flash; no OTA slots in the local demonstration firmware.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,   0xF000,
+phy_init, data, phy,     0x18000,  0x1000,
+factory,  app,  factory, 0x20000,  8M,

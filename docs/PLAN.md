@@ -1,0 +1,69 @@
+# 实现计划 · Bochoy Gateway v1
+
+共识见对话记录与 `CONTEXT.md`；规则见 `CLAUDE.md`。**全程 TDD 红绿：先写测试并看到断言失败，再写最小实现。**
+
+## 架构（ADR 0003：依赖只向下；每种入口各有 Controller）
+
+```
+LVGL View（纯绘制零逻辑）                HTTP 请求/响应
+      ▲ ui_controller                        │ http_controller
+      │ 手势→Action；状态→视图模型           │ 路由/JSON→Action；结果→状态码/错误体
+      └──────────────► Actions ◄─────────────┘
+                  （行为：验证、同步/启动/停止、Recipe Run、忙拒；不知输入来源）
+                          │ 只调抽象指令，不见寄存器名/命令字/UUID
+                  grinder_device.h（能力：snapshot/set_params/start/stop/on_event）
+                          │ 函数指针表 + ctx，编译期选定实现
+                  crystal_device.c（两步写、安全时序、状态映射）
+                    + grinder_client（NimBLE 传输）+ crystal_proto（纯函数编解码）
+                  fake_device.c（内存模拟：Actions/Controller 主机测试接缝）
+
+存储：recipe_store（NVS：20 持久 + 1 自由 + 选中项 + 凭据/绑定）
+网络：gw_net（WiFi + SoftAP 配网 + mDNS）/ gw_ble_adv（广播 + Service Data IP）
+```
+
+## 模块与 TDD 顺序
+
+| # | 模块 | 内容 | 测试（macOS 主机，纯 C） |
+|---|---|---|---|
+| 1 | `crystal_proto` | 6 个 UUID、uint16 大端编解码、范围校验、命令常量 | 协议 §13 测试向量逐条；错误长度/越界 |
+| 2 | `grinder_device` + `fake_device` | 能力接口（snapshot/set_params/start/stop/on_event、范围声明）与内存模拟实现 | fake 行为契约：事件、忙碌、断连注入 |
+| 3 | `recipe_store` | Recipe/Step 模型、校验（1–5 步、名称长度、数值范围）、NVS 读写、选中项恢复、整组覆盖 | 校验矩阵；覆盖语义；重启恢复；自由预设 |
+| 4 | `actions`（含 playback） | 同步/启动/停止、Recipe Run 状态机、步骤交接、忙拒、选中/停稳比较 | 状态机全迁移表（基于 fake_device）；刀盘调整 vs 研磨；503 规则 |
+| 5 | `crystal_device` + `grinder_client` | CRYSTAL 能力实现（两步写、安全时序、状态映射）+ NimBLE central 传输、串行写队列、退避重连、占用检测 | 序列与状态映射（逻辑层）；链路行为用模拟器验收 |
+| 6 | `i18n` | key=value 语言包加载（zh/en）、RAM 查表、缺 key 回退、`{n}` 占位替换、字库生成脚本 | 解析（注释/空行/坏行/转义）、回退链、占位替换、key 一致性校验 |
+| 7 | `http_controller` | 路由、JSON 解析、结果→状态码/错误体（`status` / `recipes` / `recipes/temporary`） | 契约测试（fake Actions）：schema、503/400、覆盖语义、steps 1–5 |
+| 8 | `gw_net` + `gw_ble_adv` | SoftAP 配网（小页面）、mDNS、IP 变化更新广播 | 联调验证 |
+| 9 | `ui_controller` + LVGL View | 手势→Action、状态→视图模型；主页（颜色环）、编辑页（增删步骤 ≤5）、播放页、设置页（语言切换）；View 纯绘制 | Controller 主机测试（fake Actions）；View 真机手动验收 |
+| 10 | OTA | `esp_https_ota` 或 HTTP 上传 | v1 末尾 |
+
+## 模拟器验收（`../bochoy-grinder-emulator`，已构建）
+
+基线：`bash Scripts/build.sh debug && bash Scripts/run.sh --web 127.0.0.1:8080`。
+
+- `default.json`：连接初始化、全量读取、同步、智能启动/停止、单步与三明治播放。
+- `delayed-apply.json`：刀盘调整 2 秒延迟下，“同步中/调整中”不计为研磨，等待回 0 才就绪。
+- `notification-lab.json`：通知丢弃/重复/延迟下，回读兜底、不误判。
+- `required-notify-off.json`：必需订阅失败 → 连接失败路径。
+- `optional-notify-off.json`：可选订阅失败 → 降级继续。
+- `stop-on-session-end.json` / 手动断开：断连提示、退避重连、重连后不自动写。
+- `power off`：断连 UI；关机时 HTTP 同步仍可收。
+- 503 规则：播放中推送被拒；非播放中（含磨豆机忙碌、断连、编辑中）推送成功。
+
+## 里程碑
+
+0. **M0 开发环境（先行）**：安装 ESP-IDF v5.5.4 + 工具链；构建并烧录厂商示例 `examples/ESP-IDF/UEDX46460015-MD50E-IDF`，验证屏/旋钮/触摸/BLE 与 BSP 拉取；建立本工程骨架（CMake、sdkconfig、分区表）。环境下载期间并行写 M1 主机测试（不依赖 IDF）。
+1. **M1 协议+能力接口+存储+Actions+i18n**：模块 1–4、6 主机测试全绿（Actions 基于 fake_device）。
+2. **M2 链路**：模块 5，模拟器上完成连接/同步/启停。
+3. **M3 网络**：模块 7–8，`tools/push_recipes.py` 推方案 + curl 验收。
+4. **M4 UI**：模块 9，真机屏幕与旋钮/触摸验收（中英双语各过一遍）。
+5. **M5 OTA + 收尾**：模块 10；文档核对（真机未验证项保持标注）。
+
+## 上游交付（不属本仓库实现，但本仓库提供契约）
+
+- Decaid 新插件：读 KV `crystalGrinder/recipes` → mDNS/配置 IP → 整组推送，处理 503。
+- iOS App：多步方案编辑 + 扫描发现 + 推送。
+- 本仓库提供：`docs/api.md`、`tools/push_recipes.py`（参考实现 + 验收工具）。
+
+## 环境准备（一次性）
+
+安装 ESP-IDF ≥5.5（EIM 或手动），`idf.py set-target esp32s3`；首次构建拉取 BSP 与 LVGL；字库用 Node 字体转换工具生成（中文常用全集 + ASCII，新增文案后重新生成）。

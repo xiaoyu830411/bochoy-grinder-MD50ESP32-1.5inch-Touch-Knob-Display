@@ -1,0 +1,2 @@
+home.ready=就绪
+common.ok=确定
