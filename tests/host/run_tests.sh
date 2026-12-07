@@ -124,6 +124,7 @@ python3 -m unittest discover -s "$project_dir/tools/font_generator" -p 'test_*.p
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_generate_icons.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_partitions.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_ui_view.py'
+python3 -m unittest discover -s "$project_dir/tools" -p 'test_docs.py'
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
