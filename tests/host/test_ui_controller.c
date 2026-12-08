@@ -149,6 +149,7 @@ static void fixture_init(ui_fixture_t *fixture)
         "home.action.comparing=正在检查磨豆机参数…\n"
         "home.readout.pending=…\n"
         "home.action.disconnected=未连接 · 短按重连\n"
+        "home.action.reconnecting=连接中断 · 正在自动重连\n"
         "home.action.needs.sync=短按同步到磨豆机\n"
         "home.action.syncing=同步中 · 请稍候\n"
         "home.action.ready=就绪 · 短按启动\n"
@@ -188,9 +189,11 @@ static void fixture_init(ui_fixture_t *fixture)
         "wifi.action.refresh=短按刷新状态\n"
         "settings.bind=磨豆机绑定 / 解绑\n"
         "bind.title=磨豆机绑定\n"
+        "bind.scanning=正在扫描磨豆机…\n"
         "bind.connection=连接状态\n"
         "bind.signal=信号\n"
         "connection.connected=已连接\n"
+        "connection.connecting=正在连接…\n"
         "bind.action.disconnect=短按解绑\n"
         "bind.action.connect=短按绑定\n"
         "settings.info=设备信息\n"
@@ -282,6 +285,7 @@ static void fixture_init(ui_fixture_t *fixture)
         "home.action.comparing=Checking grinder parameters…\n"
         "home.readout.pending=…\n"
         "home.action.disconnected=Disconnected · short press to reconnect\n"
+        "home.action.reconnecting=Connection lost · reconnecting automatically\n"
         "home.action.needs.sync=Short press to sync to grinder\n"
         "home.action.syncing=Synchronizing · please wait\n"
         "home.action.ready=Ready · short press to start\n"
@@ -321,9 +325,11 @@ static void fixture_init(ui_fixture_t *fixture)
         "wifi.action.refresh=Short press to refresh status\n"
         "settings.bind=Grinder binding / unbinding\n"
         "bind.title=Grinder binding\n"
+        "bind.scanning=Scanning for grinders…\n"
         "bind.connection=Connection\n"
         "bind.signal=Signal\n"
         "connection.connected=Connected\n"
+        "connection.connecting=Connecting…\n"
         "bind.action.disconnect=Short press to unbind\n"
         "bind.action.connect=Short press to bind\n"
         "settings.info=Device information\n"
@@ -489,6 +495,45 @@ static void home_view_maps_every_prototype_status(void)
         HOST_TEST_ASSERT_STREQ(expected[i].status, view->status);
         HOST_TEST_ASSERT_STREQ(expected[i].action, view->action);
     }
+}
+
+static void automatic_reconnect_home_disables_the_manual_reconnect_prompt(void)
+{
+    ui_fixture_t fixture;
+    grinder_snapshot_t snapshot = demo_idle_snapshot();
+
+    fixture_init(&fixture);
+    snapshot.connected = false;
+    snapshot.connecting = true;
+    fake_device_set_snapshot(&fixture.demo.fake, &snapshot);
+    fixture_tick(&fixture, 1001);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_UNAVAILABLE,
+                            actions_status(&fixture.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
+    HOST_TEST_ASSERT_STREQ("未连接", view->status);
+    HOST_TEST_ASSERT_STREQ("连接中断 · 正在自动重连", view->action);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
+}
+
+static void automatic_reconnect_backoff_home_disables_the_manual_prompt(void)
+{
+    ui_fixture_t fixture;
+    grinder_snapshot_t snapshot = demo_idle_snapshot();
+
+    fixture_init(&fixture);
+    snapshot.connected = false;
+    snapshot.connecting = false;
+    snapshot.reconnecting = true;
+    fake_device_set_snapshot(&fixture.demo.fake, &snapshot);
+    fixture_tick(&fixture, 1001);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
+    HOST_TEST_ASSERT_STREQ("未连接", view->status);
+    HOST_TEST_ASSERT_STREQ("连接中断 · 正在自动重连", view->action);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
 }
 
 static void settled_home_shows_first_step_parameters_and_all_mismatches(void)
@@ -1476,7 +1521,7 @@ static void info_page_exposes_the_prototype_demo_device_details(void)
     HOST_TEST_ASSERT_STREQ("IP 地址", view->detail_labels[0]);
     HOST_TEST_ASSERT_STREQ("192.168.1.86", view->detail_values[0]);
     HOST_TEST_ASSERT_STREQ("固件版本", view->detail_labels[1]);
-    HOST_TEST_ASSERT_STREQ("v1.0.0", view->detail_values[1]);
+    HOST_TEST_ASSERT_STREQ("v0.8", view->detail_values[1]);
     HOST_TEST_ASSERT_STREQ("主控", view->detail_labels[2]);
     HOST_TEST_ASSERT_STREQ("ESP32-S3", view->detail_values[2]);
     HOST_TEST_ASSERT_STREQ("短按返回", view->action);
@@ -1554,12 +1599,279 @@ static void ota_page_exposes_the_prototype_demo_version_and_check_action(void)
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_OTA, view->screen);
     HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
     HOST_TEST_ASSERT_STREQ("OTA 更新", view->title);
-    HOST_TEST_ASSERT_STREQ("当前版本 v1.0.0", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("当前版本 v0.8", view->subtitle);
     HOST_TEST_ASSERT_STREQ("已是最新版本", view->status);
     HOST_TEST_ASSERT_STREQ("上次检查：刚刚", view->caption);
     HOST_TEST_ASSERT_STREQ("短按检查更新", view->action);
     HOST_TEST_ASSERT_STREQ("长按返回设置", view->hint);
     HOST_TEST_ASSERT_TRUE(view->action_enabled);
+}
+
+typedef struct {
+    demo_device_t *demo;
+    grinder_device_t device;
+    grinder_scan_result_t results[2];
+    uint8_t result_count;
+    unsigned start_scan_calls;
+    unsigned stop_scan_calls;
+    unsigned pair_calls;
+    uint8_t paired_index;
+} pairing_test_device_t;
+
+static pairing_test_device_t *pairing_test_context(grinder_device_t *device)
+{
+    return device->context;
+}
+
+static void pairing_test_get_snapshot(grinder_device_t *device,
+                                      grinder_snapshot_t *snapshot)
+{
+    grinder_device_get_snapshot(
+        demo_device_device(pairing_test_context(device)->demo), snapshot);
+}
+
+static void pairing_test_get_capabilities(grinder_device_t *device,
+                                          grinder_capabilities_t *capabilities)
+{
+    grinder_device_get_capabilities(
+        demo_device_device(pairing_test_context(device)->demo), capabilities);
+}
+
+static bool pairing_test_poll_event(grinder_device_t *device,
+                                    grinder_device_event_t *event)
+{
+    return grinder_device_poll_event(
+        demo_device_device(pairing_test_context(device)->demo), event);
+}
+
+static grinder_device_result_t pairing_test_start_scan(grinder_device_t *device)
+{
+    ++pairing_test_context(device)->start_scan_calls;
+    return GRINDER_DEVICE_RESULT_OK;
+}
+
+static void pairing_test_stop_scan(grinder_device_t *device)
+{
+    ++pairing_test_context(device)->stop_scan_calls;
+}
+
+static uint8_t pairing_test_scan_count(grinder_device_t *device)
+{
+    return pairing_test_context(device)->result_count;
+}
+
+static bool pairing_test_scan_result(grinder_device_t *device, uint8_t index,
+                                     grinder_scan_result_t *result)
+{
+    pairing_test_device_t *pairing = pairing_test_context(device);
+    if (index >= pairing->result_count) {
+        return false;
+    }
+    *result = pairing->results[index];
+    return true;
+}
+
+static grinder_device_result_t pairing_test_pair(grinder_device_t *device,
+                                                 uint8_t index)
+{
+    pairing_test_device_t *pairing = pairing_test_context(device);
+    if (index >= pairing->result_count) {
+        return GRINDER_DEVICE_RESULT_INVALID_ARGUMENT;
+    }
+    ++pairing->pair_calls;
+    pairing->paired_index = index;
+    return GRINDER_DEVICE_RESULT_OK;
+}
+
+static const grinder_device_ops_t pairing_test_ops = {
+    .get_snapshot = pairing_test_get_snapshot,
+    .get_capabilities = pairing_test_get_capabilities,
+    .poll_event = pairing_test_poll_event,
+    .start_scan = pairing_test_start_scan,
+    .stop_scan = pairing_test_stop_scan,
+    .scan_count = pairing_test_scan_count,
+    .scan_result = pairing_test_scan_result,
+    .pair = pairing_test_pair,
+};
+
+static void pairing_test_init(pairing_test_device_t *pairing,
+                              ui_fixture_t *fixture)
+{
+    memset(pairing, 0, sizeof(*pairing));
+    pairing->demo = &fixture->demo;
+    fake_device_set_snapshot(&fixture->demo.fake, &(grinder_snapshot_t){
+        .activity = GRINDER_ACTIVITY_UNKNOWN,
+    });
+    pairing->device.context = pairing;
+    pairing->device.ops = &pairing_test_ops;
+    actions_init(&fixture->actions, &fixture->store, &pairing->device);
+    ui_controller_init(&fixture->ui, &fixture->actions, &fixture->i18n,
+                       &fixture->settings);
+}
+
+static void unpaired_scanning_device_starts_on_bind_page_with_real_advertisement(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    fixture_init(&fixture);
+    pairing_test_init(&pairing, &fixture);
+    pairing.results[0] = (grinder_scan_result_t){
+        .address = {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF},
+        .address_type = 1,
+        .name = "CRYSTAL-REAL",
+        .rssi = -63,
+    };
+    pairing.result_count = 1;
+
+    ui_controller_tick(&fixture.ui, 0);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_BIND, view->screen);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.start_scan_calls);
+    HOST_TEST_ASSERT_STREQ("CRYSTAL-REAL", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("-63 dBm", view->detail_values[1]);
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.connect_calls);
+}
+
+static void bind_rotation_selects_one_result_and_short_press_pairs_only_it(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    fixture_init(&fixture);
+    pairing_test_init(&pairing, &fixture);
+    pairing.results[0] = (grinder_scan_result_t){
+        .address = {1}, .name = "CRYSTAL-A", .rssi = -70,
+    };
+    pairing.results[1] = (grinder_scan_result_t){
+        .address = {2}, .name = "CRYSTAL-B", .rssi = -55,
+    };
+    pairing.result_count = 2;
+    ui_controller_tick(&fixture.ui, 0);
+
+    ui_controller_rotate(&fixture.ui, 1, 100);
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_STREQ("CRYSTAL-B", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("-55 dBm", view->detail_values[1]);
+    ui_controller_short_press(&fixture.ui, 200);
+
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.pair_calls);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.paired_index);
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.start_calls);
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
+}
+
+static void first_pairing_success_returns_home_without_changing_the_selection(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    const settings_grinder_t paired = {
+        .address = {1}, .address_type = 1, .name = "CRYSTAL-A",
+    };
+    fixture_init(&fixture);
+    pairing_test_init(&pairing, &fixture);
+    pairing.results[0] = (grinder_scan_result_t){
+        .address = {1}, .address_type = 1, .name = "CRYSTAL-A",
+    };
+    pairing.result_count = 1;
+    ui_controller_tick(&fixture.ui, 0);
+    ui_controller_short_press(&fixture.ui, 100);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.pair_calls);
+
+    HOST_TEST_ASSERT_EQ_INT(SETTINGS_STORE_OK,
+                            settings_store_set_paired_grinder(&fixture.settings,
+                                                              &paired));
+    fake_device_set_snapshot(&fixture.demo.fake, &(grinder_snapshot_t){
+        .connected = true,
+        .activity = GRINDER_ACTIVITY_IDLE,
+        .current_grind_valid = true,
+        .current_grind = 680,
+        .motor_valid = true,
+        .motor = 800,
+        .feed_valid = true,
+        .feed = 20,
+    });
+    fixture_tick(&fixture, 200);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME, view->screen);
+    HOST_TEST_ASSERT_STREQ("三明治", view->recipe_name);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.stop_scan_calls);
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.start_calls);
+}
+
+static void settings_pairing_success_also_returns_home(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    const settings_grinder_t paired = {
+        .address = {1}, .address_type = 1, .name = "CRYSTAL-A",
+    };
+    fixture_init(&fixture);
+    HOST_TEST_ASSERT_EQ_INT(SETTINGS_STORE_OK,
+                            settings_store_set_paired_grinder(&fixture.settings,
+                                                              &paired));
+    pairing_test_init(&pairing, &fixture);
+    pairing.results[0] = (grinder_scan_result_t){
+        .address = {1}, .address_type = 1, .name = "CRYSTAL-A",
+    };
+    pairing.result_count = 1;
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_rotate(&fixture.ui, 1, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+    ui_controller_short_press(&fixture.ui, 500);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.pair_calls);
+
+    fake_device_set_snapshot(&fixture.demo.fake, &(grinder_snapshot_t){
+        .connected = true,
+        .activity = GRINDER_ACTIVITY_IDLE,
+    });
+    fixture_tick(&fixture, 600);
+
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME,
+                            ui_controller_view_data(&fixture.ui)->screen);
+}
+
+static void first_boot_bind_long_press_returns_home_and_stops_scanning(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    fixture_init(&fixture);
+    pairing_test_init(&pairing, &fixture);
+
+    ui_controller_press_down(&fixture.ui, 100);
+    ui_controller_tick(&fixture.ui, 2100);
+    ui_controller_press_up(&fixture.ui, 2100);
+
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME,
+                            ui_controller_view_data(&fixture.ui)->screen);
+    HOST_TEST_ASSERT_EQ_INT(1, pairing.stop_scan_calls);
+}
+
+static void connecting_bind_page_locks_rotation_and_repeat_pairing(void)
+{
+    ui_fixture_t fixture;
+    pairing_test_device_t pairing;
+    fixture_init(&fixture);
+    pairing_test_init(&pairing, &fixture);
+    pairing.results[0] = (grinder_scan_result_t){.name = "CRYSTAL-A"};
+    pairing.results[1] = (grinder_scan_result_t){.name = "CRYSTAL-B"};
+    pairing.result_count = 2;
+    fake_device_set_snapshot(&fixture.demo.fake, &(grinder_snapshot_t){
+        .connecting = true,
+        .activity = GRINDER_ACTIVITY_UNKNOWN,
+    });
+    ui_controller_tick(&fixture.ui, 0);
+
+    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_STREQ("CRYSTAL-A", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("正在连接…", view->detail_values[0]);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
+    HOST_TEST_ASSERT_EQ_INT(0, pairing.pair_calls);
 }
 
 static void bind_page_reflects_the_latest_snapshot_and_dynamic_action(void)
@@ -1576,12 +1888,12 @@ static void bind_page_reflects_the_latest_snapshot_and_dynamic_action(void)
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_BIND, view->screen);
     HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
     HOST_TEST_ASSERT_STREQ("磨豆机绑定", view->title);
-    HOST_TEST_ASSERT_STREQ("CRYSTAL-01", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("正在扫描磨豆机…", view->subtitle);
     HOST_TEST_ASSERT_EQ_INT(2, view->detail_count);
     HOST_TEST_ASSERT_STREQ("连接状态", view->detail_labels[0]);
     HOST_TEST_ASSERT_STREQ("已连接", view->detail_values[0]);
     HOST_TEST_ASSERT_STREQ("信号", view->detail_labels[1]);
-    HOST_TEST_ASSERT_STREQ("−48 dBm", view->detail_values[1]);
+    HOST_TEST_ASSERT_STREQ("—", view->detail_values[1]);
     HOST_TEST_ASSERT_STREQ("短按解绑", view->action);
     HOST_TEST_ASSERT_STREQ("长按返回设置", view->hint);
     HOST_TEST_ASSERT_TRUE(view->action_enabled);
@@ -1820,6 +2132,8 @@ int main(void)
 {
     HOST_TEST_RUN(initial_view_is_the_selected_recipe_on_the_home_screen);
     HOST_TEST_RUN(home_view_maps_every_prototype_status);
+    HOST_TEST_RUN(automatic_reconnect_home_disables_the_manual_reconnect_prompt);
+    HOST_TEST_RUN(automatic_reconnect_backoff_home_disables_the_manual_prompt);
     HOST_TEST_RUN(settled_home_shows_first_step_parameters_and_all_mismatches);
     HOST_TEST_RUN(settled_home_formats_the_complete_localized_parameter_strip);
     HOST_TEST_RUN(comparing_home_marks_the_large_grind_readout_as_pending);
@@ -1854,6 +2168,12 @@ int main(void)
     HOST_TEST_RUN(safety_page_exposes_the_warning_and_acknowledgement_action);
     HOST_TEST_RUN(safety_acknowledgement_returns_to_the_selected_settings_item);
     HOST_TEST_RUN(ota_page_exposes_the_prototype_demo_version_and_check_action);
+    HOST_TEST_RUN(unpaired_scanning_device_starts_on_bind_page_with_real_advertisement);
+    HOST_TEST_RUN(bind_rotation_selects_one_result_and_short_press_pairs_only_it);
+    HOST_TEST_RUN(first_pairing_success_returns_home_without_changing_the_selection);
+    HOST_TEST_RUN(settings_pairing_success_also_returns_home);
+    HOST_TEST_RUN(first_boot_bind_long_press_returns_home_and_stops_scanning);
+    HOST_TEST_RUN(connecting_bind_page_locks_rotation_and_repeat_pairing);
     HOST_TEST_RUN(bind_page_reflects_the_latest_snapshot_and_dynamic_action);
     HOST_TEST_RUN(bind_short_press_disconnects_and_reconnects_only_after_async_snapshots);
     HOST_TEST_RUN(connection_badge_uses_the_latest_snapshot_across_screens);

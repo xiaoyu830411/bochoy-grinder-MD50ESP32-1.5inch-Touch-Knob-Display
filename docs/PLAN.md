@@ -2,6 +2,12 @@
 
 共识见对话记录与 `CONTEXT.md`；规则见 `CLAUDE.md`。**全程 TDD 红绿：先写测试并看到断言失败，再写最小实现。**
 
+## 当前状态
+
+- BLE-A/B 的真实 NimBLE Central、配对 Session、参数同步、智能启动和停止已实现，并有纯 C 主机测试和 ESP-IDF 构建覆盖。
+- 正常固件默认真实 BLE；`demo_device` 只在显式 `CONFIG_APP_USE_DEMO_DEVICE=y` 时使用。
+- 模拟器联合验收已通过（2026-12-08）：绑定、两轮参数同步、连续 200 秒无周期断连及人为断开后的自动重连均符合预期；真实磨豆机控制未经真机验证。Wi-Fi、HTTP 和 OTA 尚未实现，不在当前 BLE 验收范围内。
+
 ## 架构（ADR 0003：依赖只向下；每种入口各有 Controller）
 
 ```
@@ -13,9 +19,11 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
                           │ 只调抽象指令，不见寄存器名/命令字/UUID
                   grinder_device.h（能力：snapshot/set_params/start/stop/on_event）
                           │ 函数指针表 + ctx，编译期选定实现
-                  crystal_device.c（两步写、安全时序、状态映射）
-                    + grinder_client（NimBLE 传输）+ crystal_proto（纯函数编解码）
-                  fake_device.c（内存模拟：Actions/Controller 主机测试接缝）
+                  crystal_device.c（能力适配、事件发布）
+                    + grinder_session（配对/连接/串行控制纯 C 状态机）
+                    + nimble_transport（NimBLE 事件队列与 GATT 传输）
+                    + crystal_proto（纯函数编解码）
+                  fake_device.c / demo_device.c（测试接缝与显式演示后端）
 
 存储：recipe_store（NVS：20 持久 + 1 自由 + 选中项 + 凭据/绑定）
 网络：gw_net（WiFi + SoftAP 配网 + mDNS）/ gw_ble_adv（广播 + Service Data IP）
@@ -29,7 +37,7 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
 | 2 | `grinder_device` + `fake_device` | 能力接口（snapshot/set_params/start/stop/on_event、范围声明）与内存模拟实现 | fake 行为契约：事件、忙碌、断连注入 |
 | 3 | `recipe_store` | Recipe/Step 模型、校验（1–5 步、名称长度、数值范围）、NVS 读写、选中项恢复、整组覆盖 | 校验矩阵；覆盖语义；重启恢复；自由预设 |
 | 4 | `actions`（含 playback） | 同步/启动/停止、Recipe Run 状态机、步骤交接、忙拒、选中/停稳比较 | 状态机全迁移表（基于 fake_device）；刀盘调整 vs 研磨；503 规则 |
-| 5 | `crystal_device` + `grinder_client` | CRYSTAL 能力实现（两步写、安全时序、状态映射）+ NimBLE central 传输、串行写队列、退避重连、占用检测 | 序列与状态映射（逻辑层）；链路行为用模拟器验收 |
+| 5 | `crystal_device` + `grinder_session` + `nimble_transport` | CRYSTAL 能力适配、人工配对、串行参数写与启停、状态映射、NimBLE Central 传输、退避重连 | 编解码、状态机、写序和 runtime 集成主机测试；NimBLE 链路与占用行为用模拟器验收 |
 | 6 | `i18n` | key=value 语言包加载（zh/en）、RAM 查表、缺 key 回退、`{n}` 占位替换、字库生成脚本 | 解析（注释/空行/坏行/转义）、回退链、占位替换、key 一致性校验 |
 | 7 | `http_controller` | 路由、JSON 解析、结果→状态码/错误体（`status` / `recipes` / `recipes/temporary`） | 契约测试（fake Actions）：schema、503/400、覆盖语义、steps 1–5 |
 | 8 | `gw_net` + `gw_ble_adv` | SoftAP 配网（小页面）、mDNS、IP 变化更新广播 | 联调验证 |
@@ -40,9 +48,9 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
 
 基线：`bash Scripts/build.sh debug && bash Scripts/run.sh --web 127.0.0.1:8080`。
 
-- `default.json`：连接初始化、全量读取、同步、智能启动/停止、单步与三明治播放。
-- `delayed-apply.json`：刀盘调整 2 秒延迟下，“同步中/调整中”不计为研磨，等待回 0 才就绪。
-- `notification-lab.json`：通知丢弃/重复/延迟下，回读兜底、不误判。
+- `default.json`：连接初始化、全量读取、同步、智能启动/停止、单步与三明治播放。周期断连对照要求连续 3 分钟无既往约 32 秒一次的 `0x0213`，完成两次参数同步，并人为断开一次检查整个自动重连窗口的呈现与短按锁定。
+- `delayed-apply.json`：刀盘调整 2 秒延迟下，“同步中/调整中”不计为研磨，等待真实回 0、回 0 后重新读取三项参数且全部一致才就绪。
+- `notification-lab.json`：通知丢弃/重复/延迟下，6 秒未收到回 0 后主动读取 `SYS_STATE`，Active/Unknown 时每秒重读；最终回读兜底、不误判。
 - `required-notify-off.json`：必需订阅失败 → 连接失败路径。
 - `optional-notify-off.json`：可选订阅失败 → 降级继续。
 - `stop-on-session-end.json` / 手动断开：断连提示、退避重连、重连后不自动写。
@@ -53,7 +61,7 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
 
 0. **M0 开发环境（先行）**：安装 ESP-IDF v5.5.4 + 工具链；构建并烧录厂商示例 `examples/ESP-IDF/UEDX46460015-MD50E-IDF`，验证屏/旋钮/触摸/BLE 与 BSP 拉取；建立本工程骨架（CMake、sdkconfig、分区表）。环境下载期间并行写 M1 主机测试（不依赖 IDF）。
 1. **M1 协议+能力接口+存储+Actions+i18n**：模块 1–4、6 主机测试全绿（Actions 基于 fake_device）。
-2. **M2 链路**：模块 5，模拟器上完成连接/同步/启停。
+2. **M2 链路**：模块 5 的实现、主机测试、目标构建及本轮模拟器联合验收已完成；真实磨豆机控制仍未经真机验证。
 3. **M3 网络**：模块 7–8，`tools/push_recipes.py` 推方案 + curl 验收。
 4. **M4 UI**：模块 9，真机屏幕与旋钮/触摸验收（中英双语各过一遍）。
 5. **M5 OTA + 收尾**：模块 10；文档核对（真机未验证项保持标注）。

@@ -12,6 +12,10 @@ _Avoid_: Remote, knob panel, display module, bridge
 The physical CRYSTAL grinder. The App, Decaid and the Gateway each reach it over BLE.
 _Avoid_: Device (ambiguous with the Gateway), machine (reserved for the coffee machine)
 
+**Paired Grinder**:
+The single Grinder explicitly selected by the user for this Gateway. A new Grinder is never connected merely because it is the only scan result. Pairing is retained only after the required link initialization succeeds; a previously Paired Grinder may be reconnected automatically. Its BLE address and address type form its identity, while its advertised name is display text only.
+_Avoid_: Bond (no Bluetooth pairing/bonding exchange is implied), favorite, nearby Grinder
+
 **Local Panel**:
 The Gateway's own rotary knob, button, and touchscreen: the only way the Grinder is controlled through the Gateway.
 _Avoid_: The device, the UI, front panel
@@ -21,6 +25,10 @@ The grinder App or Decaid, when it sends recipes to the Gateway over HTTP. It ma
 _Avoid_: User, browser, hub
 
 Grinder-side vocabulary — System State, Current Grind Setting, Target Grind Setting, Motor Setting, Feed Setting, Apply Operation, Link Loss — carries the meaning defined in the CRYSTAL BLE protocol snapshot (`../bochoy-grinder-emulator/docs/PROTOCOL.md`). Simulator-only terms from the emulator's `CONTEXT.md` (Scenario, Fault Injection, Device Power, Test Override, …) are not used here.
+
+**Parameter Adjustment**:
+The grinder-side burr adjustment associated with an Apply Operation. It is not grinding and is not a Recipe Run. Local parameter synchronization is complete only after this adjustment has reached a known Idle state and the final parameter readback matches. An unknown System State is never treated as Idle.
+_Avoid_: Grinding, Grinder Busy, occupation by another central
 
 **Recipe**:
 A named, ordered list of 1–5 Steps that can be run from the Local Panel. A single-step recipe is the common case; a multi-step recipe (e.g. fine → medium → coarse "sandwich") pauses for the user between steps. The Gateway holds 20 persistent recipes plus one Free Recipe. Any recipe can be edited on the Local Panel except during a Recipe Run, including adding and removing steps (never below 1, never above 5). Multi-step recipes are created on the Local Panel or pushed by a Network Client; pushed recipes are stored as-is when valid.

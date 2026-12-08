@@ -77,6 +77,43 @@ ${CC:-cc} \
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
+    -I"$project_dir/components/crystal_proto/include" \
+    -I"$project_dir/components/grinder_device/include" \
+    -I"$project_dir/components/grinder_session/include" \
+    -I"$project_dir/components/settings_store/include" \
+    -I"$project_dir/components/recipe_store/include" \
+    -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/tests/host" \
+    "$project_dir/tests/host/test_grinder_session.c" \
+    "$project_dir/components/grinder_session/grinder_session.c" \
+    "$project_dir/components/crystal_proto/crystal_proto.c" \
+    "$project_dir/components/settings_store/settings_store.c" \
+    -o "$build_dir/test_grinder_session"
+
+"$build_dir/test_grinder_session"
+
+${CC:-cc} \
+    -std=c11 -Wall -Wextra -Werror -pedantic \
+    -I"$project_dir/components/crystal_proto/include" \
+    -I"$project_dir/components/grinder_device/include" \
+    -I"$project_dir/components/grinder_session/include" \
+    -I"$project_dir/components/crystal_device/include" \
+    -I"$project_dir/components/settings_store/include" \
+    -I"$project_dir/components/recipe_store/include" \
+    -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/tests/host" \
+    "$project_dir/tests/host/test_crystal_device.c" \
+    "$project_dir/components/crystal_device/crystal_device.c" \
+    "$project_dir/components/grinder_device/grinder_device.c" \
+    "$project_dir/components/grinder_session/grinder_session.c" \
+    "$project_dir/components/crystal_proto/crystal_proto.c" \
+    "$project_dir/components/settings_store/settings_store.c" \
+    -o "$build_dir/test_crystal_device"
+
+"$build_dir/test_crystal_device"
+
+${CC:-cc} \
+    -std=c11 -Wall -Wextra -Werror -pedantic \
     -I"$project_dir/components/recipe_store/include" \
     -I"$project_dir/components/i18n/include" \
     -I"$project_dir/components/nvs_recipe_storage/include" \
@@ -92,6 +129,9 @@ ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
     -I"$project_dir/components/actions/include" \
     -I"$project_dir/components/app_runtime/include" \
+    -I"$project_dir/components/crystal_proto/include" \
+    -I"$project_dir/components/crystal_device/include" \
+    -I"$project_dir/components/grinder_session/include" \
     -I"$project_dir/components/grinder_device/include" \
     -I"$project_dir/components/fake_device/include" \
     -I"$project_dir/components/demo_device/include" \
@@ -124,6 +164,7 @@ python3 -m unittest discover -s "$project_dir/tools/font_generator" -p 'test_*.p
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_generate_icons.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_partitions.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_ui_view.py'
+python3 -m unittest discover -s "$project_dir/tools" -p 'test_nimble_transport.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_docs.py'
 
 ${CC:-cc} \
@@ -146,6 +187,9 @@ ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
     -I"$project_dir/components/actions/include" \
     -I"$project_dir/components/app_runtime/include" \
+    -I"$project_dir/components/crystal_proto/include" \
+    -I"$project_dir/components/crystal_device/include" \
+    -I"$project_dir/components/grinder_session/include" \
     -I"$project_dir/components/grinder_device/include" \
     -I"$project_dir/components/fake_device/include" \
     -I"$project_dir/components/demo_device/include" \
@@ -158,6 +202,9 @@ ${CC:-cc} \
     "$project_dir/tests/host/test_app_runtime.c" \
     "$project_dir/components/actions/actions.c" \
     "$project_dir/components/app_runtime/app_runtime.c" \
+    "$project_dir/components/crystal_proto/crystal_proto.c" \
+    "$project_dir/components/crystal_device/crystal_device.c" \
+    "$project_dir/components/grinder_session/grinder_session.c" \
     "$project_dir/components/grinder_device/grinder_device.c" \
     "$project_dir/components/fake_device/fake_device.c" \
     "$project_dir/components/demo_device/demo_device.c" \

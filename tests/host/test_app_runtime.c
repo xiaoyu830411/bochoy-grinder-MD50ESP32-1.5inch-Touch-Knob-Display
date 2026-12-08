@@ -222,11 +222,326 @@ static void runtime_routes_physical_and_edit_touch_events_to_the_controller(void
     HOST_TEST_ASSERT_TRUE(app_runtime_view_data(&runtime)->add_confirmation);
 }
 
+typedef struct {
+    unsigned connect_calls;
+    unsigned scan_calls;
+    unsigned subscribe_calls;
+    unsigned read_calls;
+    crystal_characteristic_t reads[32];
+    unsigned write_calls;
+    crystal_characteristic_t writes[16];
+    uint8_t write_values[16][2];
+} runtime_test_transport_t;
+
+static int runtime_test_connect(void *context, const uint8_t *address,
+                                uint8_t address_type)
+{
+    runtime_test_transport_t *fake = context;
+    (void)address;
+    (void)address_type;
+    ++fake->connect_calls;
+    return 0;
+}
+
+static int runtime_test_start_scan(void *context)
+{
+    runtime_test_transport_t *fake = context;
+    ++fake->scan_calls;
+    return 0;
+}
+
+static int runtime_test_discover(void *context)
+{
+    (void)context;
+    return 0;
+}
+
+static int runtime_test_subscribe(void *context,
+                                  crystal_characteristic_t characteristic)
+{
+    (void)context;
+    (void)characteristic;
+    return 0;
+}
+
+static int runtime_test_read(void *context,
+                             crystal_characteristic_t characteristic)
+{
+    runtime_test_transport_t *fake = context;
+    fake->reads[fake->read_calls++] = characteristic;
+    return 0;
+}
+
+static int runtime_test_write(void *context,
+                              crystal_characteristic_t characteristic,
+                              const uint8_t *data, size_t length)
+{
+    runtime_test_transport_t *fake = context;
+    fake->writes[fake->write_calls] = characteristic;
+    if (length == 2) {
+        memcpy(fake->write_values[fake->write_calls], data, 2);
+    }
+    ++fake->write_calls;
+    return 0;
+}
+
+static grinder_transport_t runtime_test_transport_interface(
+    runtime_test_transport_t *fake)
+{
+    return (grinder_transport_t){
+        .context = fake,
+        .connect = runtime_test_connect,
+        .discover = runtime_test_discover,
+        .subscribe = runtime_test_subscribe,
+        .read = runtime_test_read,
+        .write = runtime_test_write,
+        .start_scan = runtime_test_start_scan,
+    };
+}
+
+static void crystal_runtime_is_real_unpaired_binding_instead_of_demo_home(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    runtime_test_transport_t fake = {0};
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_transport_t transport = {
+        .context = &fake,
+        .connect = runtime_test_connect,
+        .start_scan = runtime_test_start_scan,
+    };
+
+    const bool initialized = app_runtime_init_crystal(
+        &runtime, &storage, &transport,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n");
+
+    HOST_TEST_ASSERT_TRUE(initialized);
+    if (!initialized) {
+        return;
+    }
+    HOST_TEST_ASSERT_TRUE(runtime.uses_crystal);
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_BIND, app_runtime_view_data(&runtime)->screen);
+    HOST_TEST_ASSERT_EQ_INT(0, fake.connect_calls);
+    HOST_TEST_ASSERT_EQ_INT(1, fake.scan_calls);
+    HOST_TEST_ASSERT_EQ_INT(0, runtime.demo.fake.start_calls);
+    HOST_TEST_ASSERT_EQ_INT(0, runtime.demo.fake.set_params_calls);
+}
+
+static bool initialize_connected_crystal_runtime(
+    app_runtime_t *runtime, memory_storage_t *memory,
+    runtime_test_transport_t *fake)
+{
+    const recipe_storage_t storage = {
+        .context = memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    settings_store_t settings;
+    const settings_grinder_t paired = {
+        .address = {0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC},
+        .address_type = 1,
+        .name = "CRYSTAL-TEST",
+    };
+    if (settings_store_init(&settings, &storage) != SETTINGS_STORE_OK ||
+        settings_store_set_paired_grinder(&settings, &paired) !=
+            SETTINGS_STORE_OK) {
+        return false;
+    }
+    const grinder_transport_t transport =
+        runtime_test_transport_interface(fake);
+    if (!app_runtime_init_crystal(
+            runtime, &storage, &transport,
+            "status.comparing=待比较\n",
+            "status.comparing=Checking\n")) {
+        return false;
+    }
+
+    grinder_session_on_connected(&runtime->session);
+    const uint32_t all = (1u << CRYSTAL_CHAR_COUNT) - 1u;
+    grinder_session_on_discovery(&runtime->session, true, all, all, all);
+    static const crystal_characteristic_t subscriptions[] = {
+        CRYSTAL_CHAR_SYS_STATE, CRYSTAL_CHAR_SERVO_ANGLE,
+        CRYSTAL_CHAR_MT_RPM, CRYSTAL_CHAR_TF_ANGLE, CRYSTAL_CHAR_XD_RPM,
+    };
+    for (size_t i = 0; i < sizeof(subscriptions) / sizeof(subscriptions[0]); ++i) {
+        grinder_session_on_subscribe(&runtime->session, subscriptions[i], true);
+    }
+    static const crystal_characteristic_t reads[] = {
+        CRYSTAL_CHAR_SYS_STATE, CRYSTAL_CHAR_SERVO_ANGLE,
+        CRYSTAL_CHAR_TF_ANGLE, CRYSTAL_CHAR_MT_RPM, CRYSTAL_CHAR_XD_RPM,
+    };
+    static const uint16_t values[] = {0, 680, 680, 800, 20};
+    for (size_t i = 0; i < sizeof(reads) / sizeof(reads[0]); ++i) {
+        uint8_t encoded[CRYSTAL_PROTO_VALUE_SIZE];
+        crystal_proto_encode(values[i], encoded);
+        grinder_session_on_read(&runtime->session, reads[i], encoded,
+                                sizeof(encoded), true);
+    }
+    app_runtime_tick(runtime, 0);
+    app_runtime_tick(runtime, 1000);
+    return grinder_session_snapshot(&runtime->session)->connected;
+}
+
+static void press_runtime_action(app_runtime_t *runtime, uint32_t now_ms)
+{
+    const app_input_t action = {.type = APP_INPUT_ACTION};
+    app_runtime_handle_input(runtime, &action, now_ms);
+}
+
+static void complete_runtime_parameter_sync(app_runtime_t *runtime,
+                                            const grinder_params_t *params,
+                                            uint32_t now_ms)
+{
+    const uint8_t idle[] = {0, 0};
+    grinder_session_on_read(&runtime->session, CRYSTAL_CHAR_SYS_STATE,
+                            idle, sizeof(idle), true);
+    grinder_session_on_write(&runtime->session, CRYSTAL_CHAR_TF_ANGLE, true);
+    app_runtime_tick(runtime, now_ms);
+    app_runtime_tick(runtime, now_ms + 300);
+    grinder_session_on_write(&runtime->session, CRYSTAL_CHAR_BOOT_SIGN, true);
+    const uint8_t active[] = {0, 1};
+    grinder_session_on_notify(&runtime->session, CRYSTAL_CHAR_SYS_STATE,
+                              active, sizeof(active));
+    app_runtime_tick(runtime, now_ms + 300);
+    app_runtime_tick(runtime, now_ms + 600);
+    grinder_session_on_write(&runtime->session, CRYSTAL_CHAR_MT_RPM, true);
+    app_runtime_tick(runtime, now_ms + 600);
+    app_runtime_tick(runtime, now_ms + 900);
+    grinder_session_on_write(&runtime->session, CRYSTAL_CHAR_XD_RPM, true);
+    grinder_session_on_notify(&runtime->session, CRYSTAL_CHAR_SYS_STATE,
+                              idle, sizeof(idle));
+    const crystal_characteristic_t reads[] = {
+        CRYSTAL_CHAR_SERVO_ANGLE, CRYSTAL_CHAR_MT_RPM, CRYSTAL_CHAR_XD_RPM,
+    };
+    const uint16_t values[] = {params->grind, params->motor, params->feed};
+    for (size_t i = 0; i < 3; ++i) {
+        uint8_t encoded[CRYSTAL_PROTO_VALUE_SIZE];
+        crystal_proto_encode(values[i], encoded);
+        grinder_session_on_read(&runtime->session, reads[i], encoded,
+                                sizeof(encoded), true);
+    }
+    app_runtime_tick(runtime, now_ms + 1200);
+}
+
+static void crystal_sync_completion_does_not_automatically_start_grinding(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    runtime_test_transport_t fake = {0};
+    HOST_TEST_ASSERT_TRUE(
+        initialize_connected_crystal_runtime(&runtime, &memory, &fake));
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_NEEDS_SYNC,
+                            actions_status(&runtime.actions).phase);
+
+    press_runtime_action(&runtime, 1100);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_SYNCING,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(0, fake.write_calls);
+    const grinder_params_t first = {.grind = 420, .motor = 260, .feed = 8};
+    complete_runtime_parameter_sync(&runtime, &first, 1100);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_READY,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_TRUE(!actions_status(&runtime.actions).recipe_run_active);
+    HOST_TEST_ASSERT_EQ_INT(4, fake.write_calls);
+    const uint8_t apply[] = {0, 5};
+    HOST_TEST_ASSERT_BYTES(apply, fake.write_values[1], 2);
+    app_runtime_tick(&runtime, 3000);
+    HOST_TEST_ASSERT_EQ_INT(4, fake.write_calls);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_READY,
+                            actions_status(&runtime.actions).phase);
+}
+
+static void crystal_start_rechecks_idle_before_writing_smart_start(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    runtime_test_transport_t fake = {0};
+    HOST_TEST_ASSERT_TRUE(
+        initialize_connected_crystal_runtime(&runtime, &memory, &fake));
+    press_runtime_action(&runtime, 1100);
+    const grinder_params_t first = {.grind = 420, .motor = 260, .feed = 8};
+    complete_runtime_parameter_sync(&runtime, &first, 1100);
+
+    press_runtime_action(&runtime, 3000);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_STARTING,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(10, fake.read_calls);
+    HOST_TEST_ASSERT_EQ_INT(CRYSTAL_CHAR_SYS_STATE, fake.reads[9]);
+    HOST_TEST_ASSERT_EQ_INT(4, fake.write_calls);
+    const uint8_t idle[] = {0, 0};
+    grinder_session_on_read(&runtime.session, CRYSTAL_CHAR_SYS_STATE,
+                            idle, sizeof(idle), true);
+    HOST_TEST_ASSERT_EQ_INT(5, fake.write_calls);
+    HOST_TEST_ASSERT_EQ_INT(CRYSTAL_CHAR_BOOT_SIGN, fake.writes[4]);
+    const uint8_t start[] = {0, 3};
+    HOST_TEST_ASSERT_BYTES(start, fake.write_values[4], 2);
+    HOST_TEST_ASSERT_EQ_INT(GRINDER_ACTIVITY_IDLE,
+                            grinder_session_snapshot(&runtime.session)->activity);
+}
+
+static void crystal_next_step_waits_for_local_confirmation_after_sync(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    runtime_test_transport_t fake = {0};
+    HOST_TEST_ASSERT_TRUE(
+        initialize_connected_crystal_runtime(&runtime, &memory, &fake));
+    press_runtime_action(&runtime, 1100);
+    const grinder_params_t first = {.grind = 420, .motor = 260, .feed = 8};
+    complete_runtime_parameter_sync(&runtime, &first, 1100);
+    press_runtime_action(&runtime, 3000);
+    const uint8_t idle[] = {0, 0};
+    grinder_session_on_read(&runtime.session, CRYSTAL_CHAR_SYS_STATE,
+                            idle, sizeof(idle), true);
+    grinder_session_on_write(&runtime.session, CRYSTAL_CHAR_BOOT_SIGN, true);
+    app_runtime_tick(&runtime, 3000);
+    const uint8_t active[] = {0, 1};
+    grinder_session_on_notify(&runtime.session, CRYSTAL_CHAR_SYS_STATE,
+                              active, sizeof(active));
+    app_runtime_tick(&runtime, 3100);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_RUNNING,
+                            actions_status(&runtime.actions).phase);
+
+    grinder_session_on_notify(&runtime.session, CRYSTAL_CHAR_SYS_STATE,
+                              idle, sizeof(idle));
+    app_runtime_tick(&runtime, 4100);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_PREPARING_NEXT,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(1, actions_status(&runtime.actions).run_step_index);
+    HOST_TEST_ASSERT_EQ_INT(11, fake.read_calls);
+    HOST_TEST_ASSERT_EQ_INT(CRYSTAL_CHAR_SYS_STATE, fake.reads[10]);
+    const grinder_params_t second = {.grind = 680, .motor = 300, .feed = 12};
+    complete_runtime_parameter_sync(&runtime, &second, 4100);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_AWAIT_NEXT,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(9, fake.write_calls);
+
+    press_runtime_action(&runtime, 6000);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_STARTING,
+                            actions_status(&runtime.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(15, fake.read_calls);
+    HOST_TEST_ASSERT_EQ_INT(CRYSTAL_CHAR_SYS_STATE, fake.reads[14]);
+    HOST_TEST_ASSERT_EQ_INT(9, fake.write_calls);
+}
+
 int main(void)
 {
     HOST_TEST_RUN(runtime_boot_seeds_prototype_recipes_and_shows_the_selected_home);
     HOST_TEST_RUN(runtime_tick_advances_device_actions_and_view_in_order);
     HOST_TEST_RUN(action_input_is_equivalent_to_a_local_short_press);
     HOST_TEST_RUN(runtime_routes_physical_and_edit_touch_events_to_the_controller);
+    HOST_TEST_RUN(crystal_runtime_is_real_unpaired_binding_instead_of_demo_home);
+    HOST_TEST_RUN(crystal_sync_completion_does_not_automatically_start_grinding);
+    HOST_TEST_RUN(crystal_start_rechecks_idle_before_writing_smart_start);
+    HOST_TEST_RUN(crystal_next_step_waits_for_local_confirmation_after_sync);
     return host_test_report("app_runtime");
 }

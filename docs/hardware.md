@@ -1,6 +1,6 @@
 # 硬件要求与适配指南
 
-本文适用于 **VIEWESMART UEDX46460015-MD50ET**。当前固件是使用 `demo_device` 的演示版本：**不支持真实 BLE 控机，不能控制真实磨豆机**。文中“硬件支持”仅指旋钮屏演示固件，不代表磨豆机、电气或机械功能已经验收。
+本文适用于 **VIEWESMART UEDX46460015-MD50ET**。正常固件默认使用真实 NimBLE Central；`demo_device` 只在显式 `CONFIG_APP_USE_DEMO_DEVICE=y` 时启用。真实 BLE 控机尚未完成模拟器联合验收，且**未经真机验证**；文中“硬件支持”不代表磨豆机、电气或机械功能已经验收。
 
 ## 1. 当前参考硬件
 
@@ -16,7 +16,7 @@
 | 旋钮 | 两相旋转编码器，PHA/PHB | BSP 与原理图 |
 | 按键 | 旋钮按键，GPIO0，与 BOOT 共用 | BSP 与原理图 |
 | USB | USB-C，5 V 供电、原生 USB 烧录与调试 | 厂商资料与原理图；D+/D− 为 GPIO20/GPIO19 |
-| 无线 | 芯片具备 Wi-Fi 与 BLE 5 | 硬件能力不代表当前固件已启用；当前 BLE 未启用 |
+| 无线 | 芯片具备 Wi-Fi 与 BLE 5 | 当前固件启用 NimBLE Central；Wi-Fi 配网和 HTTP 尚未实现 |
 
 当前不是“任意 ESP32-S3 + 任意圆屏”的通用固件。更换任一显示、触摸、输入或存储关键硬件都需要按下文适配并重新验证。
 
@@ -95,7 +95,7 @@
 | 改短按、长按或手势规则 | `components/input_mapper/` 和对应主机测试；页面行为在 `components/ui_controller/` | 运行页触摸仍不能停止，安全长按规则不能被视图绕过 |
 | 改 Flash 容量或 PSRAM 类型 | `sdkconfig.defaults.esp32s3`、`sdkconfig.defaults`；检查 `main/main.c` 的 PSRAM 分配 | 未验证的容量不得写成支持；必须重新备份和真机验证 |
 | 改 Flash 分区或 NVS 布局 | `partitions.csv`、`tools/test_partitions.py`；必要时设计显式数据迁移 | 不自动擦除 NVS，不用整组覆盖伪装迁移 |
-| 从模拟磨豆机切换到真实 BLE | 新增 NimBLE 传输后端，实现 `components/grinder_device/include/grinder_device.h`；在 `components/app_runtime/` 组装真实后端以替换 `components/demo_device/` | `components/actions/` 的安全语义不变；UI 不直接发 GATT 写；GATT 写成功不等于机械完成 |
+| 切换真实 BLE / 演示后端 | 能力入口为 `components/grinder_device/include/grinder_device.h`；正常路径由 `components/nimble_transport/`、`components/grinder_session/`、`components/crystal_device/` 和 `components/app_runtime/` 组成；仅显式演示配置使用 `components/demo_device/` | `components/actions/` 的安全语义不变；UI 不直接发 GATT 写；GATT 写成功不等于机械完成 |
 | 修改 CRYSTAL 帧编解码 | `components/crystal_proto/` 及协议测试向量 | 保持纯 C、无 IDF 依赖；未知 `SYS_STATE` 不得当作空闲 |
 | 改页面行为但硬件不变 | `components/ui_controller/`、`components/actions/` 及主机测试 | `components/ui_view/` 只绑定 ViewData |
 | 新增界面语言或文案 | `components/i18n/lang/zh.txt`、`en.txt` 和字库生成输入 | 双语 key 集合必须一致；渲染不读取文件 |
@@ -104,9 +104,9 @@
 
 ## 7. 磨豆机与网络边界
 
-- 当前 `app_runtime` 构造 `demo_device`，演示启动/停止、参数同步和 5 秒 Active 时序。
-- 当前没有真实 NimBLE Central、GATT 发现、通知或写操作，因此不支持真实 BLE 控机，不能控制真实磨豆机。
-- 未来真实后端必须先通过模拟器验收，再安排真实磨豆机验证。被其他 central 占用时提示断开，不自动抢连。
+- 正常 `app_runtime` 构造真实 `grinder_session` + `crystal_device` + NimBLE Central；只有显式演示配置才构造 `demo_device` 和 5 秒 Active 时序。
+- 真实 BLE 已实现扫描、人工配对、GATT 发现、通知、主动读取及受控业务写；模拟器联合验收和真实磨豆机控制尚未执行，均不得写成已验证。
+- 真实后端必须先通过模拟器验收，再安排真实磨豆机验证。被其他 central 占用时提示断开，不自动抢连。
 - 启动只允许协议规定的智能启动写值，停止只允许协议规定的停止写值；停止不得称为急停。
 - HTTP 只接收方案和提供只读状态，网络永远不能启动、停止或写磨豆机参数。
 - Recipe Run 进行中整组同步必须拒绝；同步语义是无条件整组覆盖、一次性拷贝。
@@ -118,7 +118,7 @@
 | 纯 C 协议、设备行为、存储、UI Controller | 有 macOS 主机测试；通过不等于真实磨豆机验证 |
 | 当前圆屏 UI、交互和 Source Han Sans/JetBrains Mono 字库 | 已在 VIEWE 设备上迭代并完成本轮真机 review |
 | 多步骤保存、所有手势和所有页面的完整组合 | 未单独执行的项目仍标为未经真机验证 |
-| 真实 BLE、多 central、断链和真实机械启停 | 未实现、未经真机验证 |
+| 真实 BLE、多 central、断链和真实机械启停 | 已有实现与主机测试；模拟器联合验收未执行，未经真机验证 |
 | HTTP 方案推送和只读状态联机 | 未实现、未经真机验证 |
 | 外形尺寸、安装孔、功耗、供电电流 | 规格书数值尚未核读，不声称已验证 |
 

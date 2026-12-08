@@ -14,11 +14,11 @@
 1. **UI / API**：LVGL 界面与 HTTP 端点，只做呈现与输入，调用 Action。
 2. **Actions**：行为与流程——数据验证、同步/启动/停止、Recipe Run 状态机、步骤交接、Gateway Busy 规则。不知道协议知识，也不知道 UI；被旋钮屏与 HTTP 共用。
 3. **设备能力抽象**（`grinder_device.h`）：`get_snapshot / set_params / start / stop / on_event` 等抽象指令，函数指针表 + ctx；能力接口声明设备数值范围，Actions 按能力验证而不写死 CRYSTAL 数字。
-4. **设备实现**（`crystal_device.c`）：唯一知道寄存器名、命令字、UUID 的地方；封装两步写、安全时序（ADR 0002）、状态映射（0/1/其他 → idle/active/unknown）。
+4. **设备实现**（`crystal_device` + `grinder_session` + `crystal_proto` + `nimble_transport`）：只有这一层知道寄存器名、命令字和 UUID；封装固定写序、安全时序（ADR 0002）、配对连接与状态映射（0/1/其他 → idle/active/unknown）。
 
 ## 理由
 
-- “两步写、刀盘调整上下文、回读校验”是 CRYSTAL 无应用层应答、非事务导致的**协议知识**，不属于行为层；只抽象到“通用寄存器读写”会让这些规则泄漏进 Actions，分离失效。
+- “固定写序、刀盘调整上下文、回读校验”是 CRYSTAL 无应用层应答、非事务导致的**协议知识**，不属于行为层；只抽象到“通用寄存器读写”会让这些规则泄漏进 Actions，分离失效。
 - v1 编译期唯一实现（CRYSTAL）；`fake_device.c` 作为第二实现服务主机测试，Actions 的全部流程测试不依赖 NimBLE 和真实链路（TDD 接缝）。
 - 不做插件注册、动态加载；新型号 = 新增实现文件 + 构建时选择。
 

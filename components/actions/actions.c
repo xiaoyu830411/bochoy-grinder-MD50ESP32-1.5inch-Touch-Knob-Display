@@ -355,6 +355,11 @@ actions_result_t actions_short_press(actions_t *actions, uint32_t now_ms)
     }
     if (actions->phase == ACTIONS_PHASE_UNAVAILABLE &&
         unavailable_reason(actions) == ACTIONS_UNAVAILABLE_DISCONNECTED) {
+        grinder_snapshot_t snapshot;
+        grinder_device_get_snapshot(actions->device, &snapshot);
+        if (snapshot.connecting || snapshot.reconnecting) {
+            return ACTIONS_RESULT_IGNORED;
+        }
         return actions_connect(actions, now_ms);
     }
     if (actions->phase == ACTIONS_PHASE_START_FAILED ||
@@ -424,6 +429,21 @@ actions_result_t actions_connect(actions_t *actions, uint32_t now_ms)
     actions->settle_deadline = now_ms + 1000;
     actions->phase = ACTIONS_PHASE_COMPARING;
     return ACTIONS_RESULT_OK;
+}
+
+actions_result_t actions_pair(actions_t *actions, uint8_t scan_index)
+{
+    if (actions->recipe_run_active) {
+        return ACTIONS_RESULT_GATEWAY_BUSY;
+    }
+    if (actions->phase == ACTIONS_PHASE_SYNCING) {
+        return ACTIONS_RESULT_IGNORED;
+    }
+    const grinder_device_result_t result =
+        grinder_device_pair(actions->device, scan_index);
+    actions->last_device_result = result;
+    return result == GRINDER_DEVICE_RESULT_OK ? ACTIONS_RESULT_OK
+                                              : ACTIONS_RESULT_DEVICE_ERROR;
 }
 
 actions_result_t actions_disconnect(actions_t *actions, uint32_t now_ms)

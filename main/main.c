@@ -8,6 +8,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "input_mapper.h"
+#include "nimble_transport.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "nvs_recipe_storage.h"
@@ -18,7 +19,12 @@
 #define INPUT_QUEUE_LENGTH 32
 #define FRAME_DELAY_MS 20
 
+#ifdef CONFIG_APP_USE_DEMO_DEVICE
 static const char *tag = "bochoy_demo";
+#else
+static const char *tag = "bochoy_gateway";
+static nimble_transport_t ble_transport;
+#endif
 static app_runtime_t *runtime;
 static nvs_recipe_storage_t storage;
 static ui_view_t *view;
@@ -59,7 +65,7 @@ static void log_nvs_diagnostics(void)
         return;
     }
     static const char *const keys[] = {
-        "persistent", "free", "selection", "settings.lang"
+        "persistent", "free", "selection", "settings.lang", "settings.grndr"
     };
     for (size_t index = 0; index < sizeof(keys) / sizeof(keys[0]); ++index) {
         size_t size = 0;
@@ -111,6 +117,8 @@ void app_main(void)
     if (runtime == NULL || view == NULL) {
         stop_after_error("PSRAM allocation failed", ESP_ERR_NO_MEM);
     }
+    bool initialized;
+#ifdef CONFIG_APP_USE_DEMO_DEVICE
     const grinder_snapshot_t initial_snapshot = {
         .connected = true,
         .activity = GRINDER_ACTIVITY_IDLE,
@@ -123,8 +131,23 @@ void app_main(void)
         .feed_valid = true,
         .feed = 20,
     };
-    if (!app_runtime_init(runtime, nvs_recipe_storage_interface(&storage),
-                          &initial_snapshot, zh_txt_start, en_txt_start)) {
+    initialized = app_runtime_init(runtime, nvs_recipe_storage_interface(&storage),
+                                   &initial_snapshot, zh_txt_start, en_txt_start);
+#else
+    result = nimble_transport_init(&ble_transport);
+    if (result != ESP_OK) {
+        stop_after_error("NimBLE initialization failed", result);
+    }
+    const grinder_transport_t transport = nimble_transport_interface(&ble_transport);
+    initialized = app_runtime_init_crystal(
+        runtime, nvs_recipe_storage_interface(&storage), &transport,
+        zh_txt_start, en_txt_start);
+    if (initialized) {
+        nimble_transport_bind(&ble_transport, &runtime->session,
+                              &runtime->crystal);
+    }
+#endif
+    if (!initialized) {
         log_nvs_diagnostics();
         stop_after_error("Application data initialization failed", ESP_FAIL);
     }
@@ -144,6 +167,9 @@ void app_main(void)
         while (xQueueReceive(input_queue, &input, 0) == pdPASS) {
             app_runtime_handle_input(runtime, &input, now_ms());
         }
+#ifndef CONFIG_APP_USE_DEMO_DEVICE
+        nimble_transport_process(&ble_transport, now_ms());
+#endif
         app_runtime_tick(runtime, now_ms());
         if (bsp_knob_15_md50et_lock(-1) == ESP_OK) {
             ui_view_render(view, app_runtime_view_data(runtime), now_ms());

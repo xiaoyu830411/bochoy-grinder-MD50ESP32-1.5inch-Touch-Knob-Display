@@ -75,6 +75,7 @@ void actions_tick(actions_t *actions, uint32_t now_ms);
 actions_result_t actions_short_press(actions_t *actions, uint32_t now_ms);
 actions_result_t actions_long_press(actions_t *actions, uint32_t now_ms);
 actions_result_t actions_connect(actions_t *actions, uint32_t now_ms);
+actions_result_t actions_pair(actions_t *actions, uint8_t scan_index);
 actions_result_t actions_disconnect(actions_t *actions, uint32_t now_ms);
 actions_result_t actions_replace_persistent(actions_t *actions,
                                             const recipe_t *recipes,

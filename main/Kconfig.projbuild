@@ -1,0 +1,11 @@
+menu "Bochoy Grinder"
+
+config APP_USE_DEMO_DEVICE
+    bool "Use the demo grinder instead of the real BLE backend"
+    default n
+    help
+        Normal firmware uses the CRYSTAL BLE backend. Enable this option only
+        for an explicit UI demonstration; the demo backend cannot control a
+        real grinder.
+
+endmenu

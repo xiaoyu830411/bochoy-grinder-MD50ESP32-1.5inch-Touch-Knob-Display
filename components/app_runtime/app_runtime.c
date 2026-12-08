@@ -2,9 +2,10 @@
 
 #include <string.h>
 
-bool app_runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,
-                      const grinder_snapshot_t *initial_snapshot,
-                      const char *chinese_pack, const char *english_pack)
+static bool runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,
+                         const grinder_snapshot_t *initial_snapshot,
+                         const grinder_transport_t *transport,
+                         const char *chinese_pack, const char *english_pack)
 {
     memset(runtime, 0, sizeof(*runtime));
     if (recipe_store_init(&runtime->store, storage, &(recipe_limits_t){
@@ -22,9 +23,18 @@ bool app_runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,
         !i18n_key_sets_equal(&runtime->i18n)) {
         return false;
     }
-    demo_device_init(&runtime->demo, initial_snapshot);
-    actions_init(&runtime->actions, &runtime->store,
-                 demo_device_device(&runtime->demo));
+    grinder_device_t *device;
+    if (transport != 0) {
+        runtime->uses_crystal = true;
+        grinder_session_init(&runtime->session, transport, &runtime->settings,
+                             settings_store_paired_grinder(&runtime->settings));
+        crystal_device_init(&runtime->crystal, &runtime->session);
+        device = &runtime->crystal.device;
+    } else {
+        demo_device_init(&runtime->demo, initial_snapshot);
+        device = demo_device_device(&runtime->demo);
+    }
+    actions_init(&runtime->actions, &runtime->store, device);
     if (actions_select(&runtime->actions,
                        recipe_store_selection(&runtime->store), 0) !=
         ACTIONS_RESULT_OK) {
@@ -35,9 +45,31 @@ bool app_runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,
     return true;
 }
 
+bool app_runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,
+                      const grinder_snapshot_t *initial_snapshot,
+                      const char *chinese_pack, const char *english_pack)
+{
+    return runtime_init(runtime, storage, initial_snapshot, 0,
+                        chinese_pack, english_pack);
+}
+
+bool app_runtime_init_crystal(app_runtime_t *runtime,
+                              const recipe_storage_t *storage,
+                              const grinder_transport_t *transport,
+                              const char *chinese_pack,
+                              const char *english_pack)
+{
+    return runtime_init(runtime, storage, 0, transport,
+                        chinese_pack, english_pack);
+}
+
 void app_runtime_tick(app_runtime_t *runtime, uint32_t now_ms)
 {
-    demo_device_tick(&runtime->demo, now_ms);
+    if (runtime->uses_crystal) {
+        crystal_device_tick(&runtime->crystal, now_ms);
+    } else {
+        demo_device_tick(&runtime->demo, now_ms);
+    }
     actions_tick(&runtime->actions, now_ms);
     ui_controller_tick(&runtime->ui, now_ms);
 }

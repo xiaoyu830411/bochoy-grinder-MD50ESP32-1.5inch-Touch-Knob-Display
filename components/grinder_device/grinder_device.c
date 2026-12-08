@@ -107,3 +107,39 @@ grinder_device_result_t grinder_device_disconnect(grinder_device_t *device)
     }
     return device->ops->disconnect(device);
 }
+
+grinder_device_result_t grinder_device_start_scan(grinder_device_t *device)
+{
+    if (device->ops->start_scan == NULL) {
+        return GRINDER_DEVICE_RESULT_FAILED;
+    }
+    return device->ops->start_scan(device);
+}
+
+void grinder_device_stop_scan(grinder_device_t *device)
+{
+    if (device->ops->stop_scan != NULL) {
+        device->ops->stop_scan(device);
+    }
+}
+
+uint8_t grinder_device_scan_count(grinder_device_t *device)
+{
+    return device->ops->scan_count == NULL ? 0 : device->ops->scan_count(device);
+}
+
+bool grinder_device_scan_result(grinder_device_t *device, uint8_t index,
+                                grinder_scan_result_t *result)
+{
+    return device->ops->scan_result != NULL &&
+           device->ops->scan_result(device, index, result);
+}
+
+grinder_device_result_t grinder_device_pair(grinder_device_t *device,
+                                            uint8_t index)
+{
+    if (device->ops->pair == NULL) {
+        return GRINDER_DEVICE_RESULT_FAILED;
+    }
+    return device->ops->pair(device, index);
+}

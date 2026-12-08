@@ -2,17 +2,19 @@
 
 **Language / 语言：[简体中文](README.md)**
 
-A local grinder controller for the VIEWE UEDX46460015-MD50ET knob display. This repository contains flashable ESP-IDF demonstration firmware, portable C behavior and protocol modules, and macOS host tests.
+A local grinder controller for the VIEWE UEDX46460015-MD50ET knob display. This repository contains flashable ESP-IDF firmware, a real NimBLE BLE backend by default, an optional demonstration backend, portable C behavior and protocol modules, and macOS host tests.
 
-> **Current boundary:** the firmware uses the `demo_device` simulated grinder and **cannot control a real grinder**. It has no NimBLE Central, real BLE scan/connection/GATT writes, HTTP server, or OTA. Connection and grinding states shown on the display are demonstration data.
+> **Current boundary:** normal firmware uses a real NimBLE Central and implements scanning, manual pairing, state subscription/reads, and local parameter synchronization, smart start, and stop. Joint simulator acceptance remains pending, and real-grinder control has **not been verified on a real grinder**. HTTP, Wi-Fi provisioning, and OTA are not implemented. `demo_device` is used only with an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`.
 
 ## Current features
 
 - 20 persistent recipes plus one Free Grind recipe, with 1–5 steps per recipe.
 - A local short press is required before every subsequent step of a multi-step run.
-- The latest simulated snapshot is compared before the first and every later step. A mismatch is synchronized first and never starts automatically.
+- First boot requires the user to select and pair one grinder manually. Only one pairing is stored; a previously paired grinder may reconnect automatically.
+- The latest device snapshot is compared before the first and every later step. A mismatch is synchronized first and never starts automatically.
+- Parameters are written serially as `TF_ANGLE → BOOT_SIGN=5 → MT_RPM → XD_RPM`, then read back for verification. Start writes only `BOOT_SIGN=3`; stop writes only `BOOT_SIGN=4`.
 - Unknown, disconnected, and busy states cannot start a run. A failed start returns to comparison rather than retrying directly.
-- Each demonstration step automatically returns from Active to Idle after five seconds.
+- Only the demonstration backend automatically returns each step from Active to Idle after five seconds.
 - Rotary input, short press, two-second long press, and touch gestures. The bottom action is equivalent to a short press; touching the running page does not stop it.
 - Runtime Simplified Chinese and English packs, defaulting to Chinese, with the selection stored in NVS.
 - Fixed-size arrays and whole-group NVS persistence rather than runtime recipe linked lists.
@@ -33,7 +35,10 @@ For exact parts, pins, display constraints, partitions, and a hardware-change-to
 | `components/ui_controller/` | Screens, interaction, ViewData, and editing models in testable C |
 | `components/actions/` | Synchronization, playback, start/stop, and Gateway Busy behavior |
 | `components/grinder_device/` | Device capabilities and snapshots without a specific BLE transport |
-| `components/demo_device/` | Current demonstration backend and simulated timing |
+| `components/grinder_session/` | Pairing, connection initialization, reconnection, and serial control state machine in testable C |
+| `components/crystal_device/` | Adapts the real session to the protocol-neutral device interface |
+| `components/nimble_transport/` | NimBLE Central scanning, GATT, event queue, and restricted control writes |
+| `components/demo_device/` | Backend and simulated timing for the explicit demonstration configuration |
 | `components/crystal_proto/` | Portable C CRYSTAL protocol codec |
 | `components/recipe_store/`, `components/settings_store/` | Versioned recipe and settings storage logic |
 | `components/i18n/` | Runtime language-pack parsing and lookup |
@@ -51,7 +56,7 @@ You are assisting development of the Bochoy Grinder MD50ET local controller. Bef
 1. Follow strict TDD red-green cycles. Write a failing assertion test first, run it, and observe the assertion failure. A compilation failure is not red. Add only the minimal implementation that passes, then refactor. Never add implementation before its test; verify one behavior at a time.
 2. Keep behavior, device capabilities, and the CRYSTAL protocol separate. Protocol codecs, state machines, and UI models must remain ESP-IDF-independent C with macOS host tests. LVGL views only bind ViewData.
 3. The network must never start, stop, or write grinder parameters. Start writes only BOOT_SIGN=3 and stop writes only BOOT_SIGN=4; never call this an emergency stop. Unknown SYS_STATE values must not be treated as idle. Synchronization is an unconditional whole-group replacement and returns 503 during a Recipe Run.
-4. The current firmware uses demo_device and cannot control a real grinder; never describe simulated snapshots as real BLE. When another central occupies the grinder, ask for disconnection rather than forcing a connection. A successful GATT write does not prove mechanical completion.
+4. Normal firmware uses real BLE by default. `demo_device` may only be enabled through an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`; never describe simulated snapshots as real BLE. Simulator and real-grinder acceptance remain pending. When another central occupies the grinder, ask for disconnection rather than forcing a connection. A successful GATT write does not prove mechanical completion.
 5. Every visible UI string uses an i18n key, and Chinese and English key sets must match. Preserve user recipe names unchanged. Regenerate and validate fonts after adding text.
 6. Do not introduce undiscussed third-party dependencies. Do not commit or push on your own. Do not erase NVS, flash firmware, restore a whole flash image, or operate an existing emulator process without explicit authorization for that exact operation.
 7. Before editing, identify the affected modules, tests, and acceptance steps. Report the commands actually run and their real output. Never mark an unexecuted test or on-device check as passed. Ask first when requirements or safety boundaries are unclear.
@@ -72,6 +77,8 @@ tests/host/run_tests.sh
 idf.py set-target esp32s3
 idf.py build
 ```
+
+The default is `CONFIG_APP_USE_DEMO_DEVICE=n`, selecting real BLE. Enable that option through `menuconfig` only for an explicitly requested demonstration build; never substitute simulated snapshots for a real connection in normal firmware.
 
 `managed_components/`, `sdkconfig`, and build directories are generated and excluded from version control. Do not edit code under `managed_components/`; change the BSP through `main/idf_component.yml` and project-owned adaptation code.
 
@@ -106,4 +113,4 @@ This writes the bootloader, application, and partition table and **does not inte
 
 ## Verification boundary
 
-Passing host tests is not real-grinder verification. Protocol, Actions, storage, and UI logic are covered by host tests; display and fonts have been iterated through on-device review. Real BLE, multi-central occupation, mechanical start/stop, and HTTP integration are not implemented and must not be described as accepted.
+Passing host tests is not real-grinder verification. Protocol, Session, Actions, storage, real-backend integration, and UI logic are covered by host tests; display and fonts have been iterated through on-device review. Joint simulator acceptance has not run. Multi-central occupation, link-loss backoff, and mechanical start/stop have **not been verified on a real grinder** and must not be described as accepted. HTTP integration is not implemented.

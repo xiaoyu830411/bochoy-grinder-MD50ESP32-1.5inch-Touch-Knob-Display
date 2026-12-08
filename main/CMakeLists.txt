@@ -6,6 +6,7 @@ idf_component_register(
         "../components/i18n/lang/en.txt"
     REQUIRES
         app_runtime
+        nimble_transport
         input_mapper
         nvs_flash
         nvs_recipe_storage

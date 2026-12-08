@@ -32,15 +32,16 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn("NVS", source)
                 self.assertIn("push", source)
 
-    def test_readmes_link_hardware_requirements_and_preserve_demo_boundary(self):
+    def test_readmes_describe_the_real_backend_and_explicit_demo_opt_in(self):
         for name, boundary in (
-            ("README.md", "不能控制真实磨豆机"),
-            ("README.en.md", "cannot control a real grinder"),
+            ("README.md", "未经真机验证"),
+            ("README.en.md", "not been verified on a real grinder"),
         ):
             with self.subTest(readme=name):
                 source = document(name)
                 self.assertIn("docs/hardware.md", source)
                 self.assertIn("demo_device", source)
+                self.assertIn("CONFIG_APP_USE_DEMO_DEVICE", source)
                 self.assertIn(boundary, source)
                 self.assertIn("NimBLE", source)
 
@@ -112,18 +113,46 @@ class DocumentationTests(unittest.TestCase):
             with self.subTest(module=required):
                 self.assertIn(required, source)
 
-    def test_hardware_guide_does_not_claim_real_grinder_or_unverified_support(self):
+    def test_hardware_guide_marks_real_ble_as_unverified_without_denying_it_exists(self):
         source = document("docs/hardware.md")
         for required in (
-            "模拟磨豆机",
-            "不能控制真实磨豆机",
-            "不支持真实 BLE 控机",
+            "NimBLE Central",
+            "真实 BLE",
             "未经真机验证",
-            "供电电流",
+            "网络永远不能",
             "无 OTA",
         ):
             with self.subTest(boundary=required):
                 self.assertIn(required, source)
+        self.assertNotIn("当前没有真实 NimBLE Central", source)
+        self.assertNotIn("不支持真实 BLE 控机", source)
+    def test_ble_docs_record_idle_gated_final_readback_and_reconnect_presentation(self):
+        adr = document("docs/adr/0002-inherit-ios-ble-safety.md")
+        for required in (
+            "真实回 0 后",
+            "3 秒回读窗口从此时开始",
+            "6 秒",
+            "每秒主动读取一次",
+            "不设置刀盘调整总超时",
+            "配对成功后自动返回主页",
+            "正在自动重连",
+            "退避等待",
+            "独立 10 秒计时",
+            "不重复计次",
+            "GATT Server",
+            "不开启广播",
+            "已于 2026-12-08 完成模拟器对照验收",
+            "连续 200 秒",
+            "一次人为断开",
+        ):
+            with self.subTest(requirement=required):
+                self.assertIn(required, adr)
+        self.assertIn("**Parameter Adjustment**", document("CONTEXT.md"))
+        plan = document("docs/PLAN.md")
+        self.assertIn("模拟器联合验收已通过", plan)
+        self.assertIn("回 0 后重新读取三项参数", plan)
+        self.assertIn("连续 3 分钟", plan)
+        self.assertIn("两次参数同步", plan)
 
 
 if __name__ == "__main__":

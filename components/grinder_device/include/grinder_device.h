@@ -4,6 +4,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define GRINDER_SCAN_ADDRESS_SIZE 6
+#define GRINDER_SCAN_NAME_CAPACITY 32
+
+typedef struct {
+    uint8_t address[GRINDER_SCAN_ADDRESS_SIZE];
+    uint8_t address_type;
+    char name[GRINDER_SCAN_NAME_CAPACITY];
+    int8_t rssi;
+} grinder_scan_result_t;
+
 typedef enum {
     GRINDER_ACTIVITY_IDLE = 0,
     GRINDER_ACTIVITY_ACTIVE,
@@ -14,6 +24,8 @@ typedef enum {
 /* Values are valid only when their corresponding valid flag is true. */
 typedef struct {
     bool connected;
+    bool connecting;
+    bool reconnecting;
     grinder_activity_t activity;
     bool current_grind_valid;
     uint16_t current_grind;
@@ -88,6 +100,12 @@ typedef struct {
     grinder_device_result_t (*stop)(grinder_device_t *device);
     grinder_device_result_t (*request_connect)(grinder_device_t *device);
     grinder_device_result_t (*disconnect)(grinder_device_t *device);
+    grinder_device_result_t (*start_scan)(grinder_device_t *device);
+    void (*stop_scan)(grinder_device_t *device);
+    uint8_t (*scan_count)(grinder_device_t *device);
+    bool (*scan_result)(grinder_device_t *device, uint8_t index,
+                        grinder_scan_result_t *result);
+    grinder_device_result_t (*pair)(grinder_device_t *device, uint8_t index);
 } grinder_device_ops_t;
 
 struct grinder_device {
@@ -111,5 +129,12 @@ grinder_device_result_t grinder_device_start(grinder_device_t *device);
 grinder_device_result_t grinder_device_stop(grinder_device_t *device);
 grinder_device_result_t grinder_device_request_connect(grinder_device_t *device);
 grinder_device_result_t grinder_device_disconnect(grinder_device_t *device);
+grinder_device_result_t grinder_device_start_scan(grinder_device_t *device);
+void grinder_device_stop_scan(grinder_device_t *device);
+uint8_t grinder_device_scan_count(grinder_device_t *device);
+bool grinder_device_scan_result(grinder_device_t *device, uint8_t index,
+                                grinder_scan_result_t *result);
+grinder_device_result_t grinder_device_pair(grinder_device_t *device,
+                                            uint8_t index);
 
 #endif

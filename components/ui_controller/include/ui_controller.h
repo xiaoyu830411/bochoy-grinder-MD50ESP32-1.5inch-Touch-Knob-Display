@@ -108,6 +108,8 @@ typedef struct {
     ui_screen_t screen;
     int home_slot;
     int settings_index;
+    uint8_t scan_index;
+    bool bind_pairing_pending;
     actions_phase_t previous_phase;
     uint32_t sync_started_at;
     uint8_t sync_stage;

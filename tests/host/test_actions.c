@@ -211,6 +211,8 @@ static void manual_sync_locks_local_selection_and_editing(void)
                             actions_long_press(&fixture.actions, 1003));
     HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_SYNCING,
                             actions_status(&fixture.actions).phase);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_RESULT_IGNORED,
+                            actions_pair(&fixture.actions, 0));
     HOST_TEST_ASSERT_EQ_INT(1, fixture.fake.set_params_calls);
 }
 
@@ -241,6 +243,46 @@ static void disconnected_short_press_requests_reconnect_then_recompares(void)
     HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_READY,
                             actions_status(&fixture.actions).phase);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.fake.start_calls);
+}
+
+static void automatic_reconnect_ignores_manual_reconnect_short_press(void)
+{
+    actions_fixture_t fixture;
+    const recipe_t recipe = test_recipe();
+    grinder_snapshot_t snapshot = matching_snapshot();
+
+    snapshot.connected = false;
+    snapshot.connecting = true;
+    fixture_init(&fixture, &recipe, &snapshot);
+    settle_selected(&fixture);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_UNAVAILABLE_DISCONNECTED,
+                            actions_status(&fixture.actions).unavailable_reason);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_RESULT_IGNORED,
+                            actions_short_press(&fixture.actions, 1001));
+
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.fake.connect_calls);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_UNAVAILABLE,
+                            actions_status(&fixture.actions).phase);
+}
+
+static void automatic_reconnect_backoff_ignores_manual_reconnect_short_press(void)
+{
+    actions_fixture_t fixture;
+    const recipe_t recipe = test_recipe();
+    grinder_snapshot_t snapshot = matching_snapshot();
+
+    snapshot.connected = false;
+    snapshot.connecting = false;
+    snapshot.reconnecting = true;
+    fixture_init(&fixture, &recipe, &snapshot);
+    settle_selected(&fixture);
+
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_RESULT_IGNORED,
+                            actions_short_press(&fixture.actions, 1001));
+    HOST_TEST_ASSERT_EQ_INT(0, fixture.fake.connect_calls);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_UNAVAILABLE,
+                            actions_status(&fixture.actions).phase);
 }
 
 static void explicit_connect_restarts_comparison_while_disconnect_settle_is_pending(void)
@@ -990,6 +1032,8 @@ static void only_an_active_recipe_run_rejects_recipe_sync_and_selection(void)
                             actions_select(&fixture.actions, first, 1006));
     HOST_TEST_ASSERT_STREQ("同步中可覆盖",
                            recipe_store_selected(&fixture.store)->name);
+    HOST_TEST_ASSERT_EQ_INT(ACTIONS_RESULT_GATEWAY_BUSY,
+                            actions_pair(&fixture.actions, 0));
     HOST_TEST_ASSERT_EQ_INT(1, fixture.fake.set_params_calls);
     HOST_TEST_ASSERT_EQ_INT(1, fixture.fake.start_calls);
 }
@@ -1000,6 +1044,8 @@ int main(void)
     HOST_TEST_RUN(short_press_synchronizes_parameters_with_retry_and_no_auto_start);
     HOST_TEST_RUN(manual_sync_locks_local_selection_and_editing);
     HOST_TEST_RUN(disconnected_short_press_requests_reconnect_then_recompares);
+    HOST_TEST_RUN(automatic_reconnect_ignores_manual_reconnect_short_press);
+    HOST_TEST_RUN(automatic_reconnect_backoff_ignores_manual_reconnect_short_press);
     HOST_TEST_RUN(explicit_connect_restarts_comparison_while_disconnect_settle_is_pending);
     HOST_TEST_RUN(local_disconnect_finishes_before_connection_is_recompared);
     HOST_TEST_RUN(start_rechecks_snapshot_and_single_step_run_tracks_activity);

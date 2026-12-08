@@ -21,7 +21,8 @@ static const char *const step_ordinal_keys[RECIPE_MAX_STEPS] = {
     "run.step.1", "run.step.2", "run.step.3", "run.step.4", "run.step.5",
 };
 
-static home_presentation_t home_presentation(actions_status_t status)
+static home_presentation_t home_presentation(actions_status_t status,
+                                             bool reconnecting)
 {
     switch (status.phase) {
     case ACTIONS_PHASE_COMPARING:
@@ -53,6 +54,13 @@ static home_presentation_t home_presentation(actions_status_t status)
             false, true,
         };
     case ACTIONS_PHASE_UNAVAILABLE:
+        if (status.unavailable_reason == ACTIONS_UNAVAILABLE_DISCONNECTED &&
+            reconnecting) {
+            return (home_presentation_t){
+                UI_TONE_GRAY, "status.disconnected", "home.action.reconnecting",
+                false, false,
+            };
+        }
         if (status.unavailable_reason == ACTIONS_UNAVAILABLE_DISCONNECTED) {
             return (home_presentation_t){
                 UI_TONE_GRAY, "status.disconnected", "home.action.disconnected",
@@ -483,7 +491,10 @@ static void rebuild_view(ui_controller_t *ui)
         snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
                  i18n_translate(ui->i18n, "home.settings.hint"));
     } else if (ui->screen == UI_SCREEN_HOME) {
-        const home_presentation_t presentation = home_presentation(status);
+        const home_presentation_t presentation = home_presentation(
+            status, !connection_snapshot.connected &&
+                        (connection_snapshot.connecting ||
+                         connection_snapshot.reconnecting));
         ui->view.home_readout_pending = status.phase == ACTIONS_PHASE_COMPARING;
         snprintf(ui->view.home_readout_value,
                  sizeof(ui->view.home_readout_value), "%s",
@@ -542,22 +553,44 @@ static void rebuild_view(ui_controller_t *ui)
     } else if (ui->screen == UI_SCREEN_BIND) {
         grinder_snapshot_t snapshot;
         grinder_device_get_snapshot(ui->actions->device, &snapshot);
+        const uint8_t scan_count = grinder_device_scan_count(ui->actions->device);
+        if (ui->scan_index >= scan_count) {
+            ui->scan_index = 0;
+        }
+        grinder_scan_result_t scan_result;
+        const bool has_scan_result =
+            grinder_device_scan_result(ui->actions->device, ui->scan_index,
+                                       &scan_result);
+        const settings_grinder_t *paired =
+            settings_store_paired_grinder(ui->settings);
         ui->view.tone = UI_TONE_GRAY;
-        ui->view.action_enabled = true;
+        ui->view.action_enabled =
+            !snapshot.connecting &&
+            (snapshot.connected || has_scan_result || paired != NULL);
         ui->view.detail_count = 2;
         snprintf(ui->view.title, sizeof(ui->view.title), "%s",
                  i18n_translate(ui->i18n, "bind.title"));
         snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
-                 "CRYSTAL-01");
+                 has_scan_result ? scan_result.name
+                                 : paired != NULL
+                                     ? paired->name
+                                     : i18n_translate(ui->i18n, "bind.scanning"));
         snprintf(ui->view.detail_labels[0], sizeof(ui->view.detail_labels[0]),
                  "%s", i18n_translate(ui->i18n, "bind.connection"));
         snprintf(ui->view.detail_values[0], sizeof(ui->view.detail_values[0]),
                  "%s", i18n_translate(ui->i18n, snapshot.connected
-                     ? "connection.connected" : "status.disconnected"));
+                     ? "connection.connected"
+                     : snapshot.connecting ? "connection.connecting"
+                                           : "status.disconnected"));
         snprintf(ui->view.detail_labels[1], sizeof(ui->view.detail_labels[1]),
                  "%s", i18n_translate(ui->i18n, "bind.signal"));
-        snprintf(ui->view.detail_values[1], sizeof(ui->view.detail_values[1]),
-                 "%s", snapshot.connected ? "−48 dBm" : "—");
+        if (has_scan_result) {
+            snprintf(ui->view.detail_values[1], sizeof(ui->view.detail_values[1]),
+                     "%d dBm", (int)scan_result.rssi);
+        } else {
+            snprintf(ui->view.detail_values[1], sizeof(ui->view.detail_values[1]),
+                     "%s", "—");
+        }
         snprintf(ui->view.action, sizeof(ui->view.action), "%s",
                  i18n_translate(ui->i18n, snapshot.connected
                      ? "bind.action.disconnect" : "bind.action.connect"));
@@ -568,7 +601,7 @@ static void rebuild_view(ui_controller_t *ui)
             "info.ip", "info.firmware", "info.controller",
         };
         static const char *const values[UI_DETAIL_COUNT_MAX] = {
-            "192.168.1.86", "v1.0.0", "ESP32-S3",
+            "192.168.1.86", "v0.8", "ESP32-S3",
         };
         ui->view.tone = UI_TONE_GRAY;
         ui->view.action_enabled = true;
@@ -601,7 +634,7 @@ static void rebuild_view(ui_controller_t *ui)
         snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
                  i18n_translate(ui->i18n, "settings.subpage.hint"));
     } else if (ui->screen == UI_SCREEN_OTA) {
-        const char *version_arguments[] = {"v1.0.0"};
+        const char *version_arguments[] = {"v0.8"};
         ui->view.tone = UI_TONE_GRAY;
         ui->view.action_enabled = true;
         snprintf(ui->view.title, sizeof(ui->view.title), "%s",
@@ -814,6 +847,10 @@ void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
     ui->settings = settings;
     (void)i18n_set_language(i18n, settings_store_language(settings));
     ui->screen = UI_SCREEN_HOME;
+    if (!settings_store_has_paired_grinder(settings) &&
+        grinder_device_start_scan(actions->device) == GRINDER_DEVICE_RESULT_OK) {
+        ui->screen = UI_SCREEN_BIND;
+    }
     ui->previous_phase = actions_status(actions).phase;
     const recipe_selection_t selection = recipe_store_selection(actions->store);
     ui->home_slot = selection.type == RECIPE_SELECTION_FREE
@@ -824,6 +861,15 @@ void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
 
 void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
 {
+    if (ui->screen == UI_SCREEN_BIND && ui->bind_pairing_pending) {
+        grinder_snapshot_t snapshot;
+        grinder_device_get_snapshot(ui->actions->device, &snapshot);
+        if (snapshot.connected) {
+            ui->bind_pairing_pending = false;
+            grinder_device_stop_scan(ui->actions->device);
+            return_home_with_comparison(ui, now_ms);
+        }
+    }
     update_playback_state(ui, now_ms);
     if (ui->button_down && !ui->long_press_fired &&
         (uint32_t)(now_ms - ui->button_down_since) >= 2000u) {
@@ -837,6 +883,13 @@ void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
             }
         } else if (ui->screen == UI_SCREEN_SETTINGS) {
             return_home_with_comparison(ui, now_ms);
+        } else if (ui->screen == UI_SCREEN_BIND) {
+            grinder_device_stop_scan(ui->actions->device);
+            if (settings_store_has_paired_grinder(ui->settings)) {
+                ui->screen = UI_SCREEN_SETTINGS;
+            } else {
+                return_home_with_comparison(ui, now_ms);
+            }
         } else if (is_settings_subpage(ui->screen)) {
             ui->screen = UI_SCREEN_SETTINGS;
         } else {
@@ -893,6 +946,21 @@ void ui_controller_rotate(ui_controller_t *ui, int delta, uint32_t now_ms)
         rebuild_view(ui);
         return;
     }
+    if (ui->screen == UI_SCREEN_BIND) {
+        grinder_snapshot_t snapshot;
+        grinder_device_get_snapshot(ui->actions->device, &snapshot);
+        const uint8_t count = grinder_device_scan_count(ui->actions->device);
+        if (snapshot.connecting || count == 0) {
+            return;
+        }
+        int next = ((int)ui->scan_index + delta) % count;
+        if (next < 0) {
+            next += count;
+        }
+        ui->scan_index = (uint8_t)next;
+        rebuild_view(ui);
+        return;
+    }
     if (ui->screen != UI_SCREEN_HOME) {
         return;
     }
@@ -939,6 +1007,11 @@ void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms)
             UI_SCREEN_SAFETY, UI_SCREEN_OTA, UI_SCREEN_LANGUAGE,
         };
         ui->screen = screens[ui->settings_index];
+        if (ui->screen == UI_SCREEN_BIND) {
+            ui->scan_index = 0;
+            ui->bind_pairing_pending = false;
+            (void)grinder_device_start_scan(ui->actions->device);
+        }
         if (ui->screen == UI_SCREEN_LANGUAGE) {
             ui->language_draft = settings_store_language(ui->settings);
             ui->language_save_failed = false;
@@ -951,8 +1024,16 @@ void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms)
         grinder_device_get_snapshot(ui->actions->device, &snapshot);
         if (snapshot.connected) {
             (void)actions_disconnect(ui->actions, now_ms);
-        } else {
-            (void)actions_connect(ui->actions, now_ms);
+        } else if (!snapshot.connecting) {
+            grinder_scan_result_t selected;
+            if (grinder_device_scan_result(ui->actions->device, ui->scan_index,
+                                           &selected)) {
+                if (actions_pair(ui->actions, ui->scan_index) == ACTIONS_RESULT_OK) {
+                    ui->bind_pairing_pending = true;
+                }
+            } else {
+                (void)actions_connect(ui->actions, now_ms);
+            }
         }
         rebuild_view(ui);
         return;
