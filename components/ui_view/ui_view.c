@@ -496,6 +496,30 @@ static const lv_img_dsc_t *subpage_icon(ui_screen_t screen)
     }
 }
 
+static void wifi_status(ui_view_t *view, lv_obj_t *safe,
+                        const ui_view_data_t *data, bool ready)
+{
+    const bool confirmation = data->detail_count == 0 && data->caption[0] == '\0' &&
+                              data->action[0] != '\0';
+    const lv_coord_t y = confirmation ? 164 : (ready ? 278 : 228);
+    const lv_coord_t height = confirmation ? 48 : 24;
+    const lv_font_t *font = confirmation ? &ui_font_cjk_30_medium : &ui_font_cjk_14;
+    lv_obj_t *row = container(safe, 0, y, UI_SAFE_SIZE, height);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
+                          LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 7, 0);
+    view->pulse = container(row, 0, 0, 6, 6);
+    lv_obj_set_style_radius(view->pulse, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(view->pulse, tone(data->tone), 0);
+    lv_obj_set_style_bg_opa(view->pulse, LV_OPA_COVER, 0);
+    lv_obj_t *label = lv_label_create(row);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, tone(data->tone), 0);
+    lv_label_set_text(label, data->status);
+}
+
 static void build_subpage(ui_view_t *view, lv_obj_t *safe,
                           const ui_view_data_t *data)
 {
@@ -503,26 +527,50 @@ static void build_subpage(ui_view_t *view, lv_obj_t *safe,
     const lv_coord_t icon_x = (UI_SAFE_SIZE - source->header.w) / 2;
     icon(safe, source, icon_x, 17,
          data->screen == UI_SCREEN_SAFETY ? color(0xf59e0b) : color(0x3b82f6));
-    text(safe, data->title, 0, 52, UI_SAFE_SIZE, 39,
+    text(safe, data->title, 0, 50, UI_SAFE_SIZE, 42,
          &ui_font_cjk_26_medium, color(0xffffff), LV_TEXT_ALIGN_CENTER, false);
-    text(safe, data->subtitle, 0, 91, UI_SAFE_SIZE, 23, &ui_font_cjk_14,
+    text(safe, data->subtitle, 0, 94, UI_SAFE_SIZE, 24, &ui_font_cjk_14,
          color(0x8d97a4), LV_TEXT_ALIGN_CENTER, false);
     if (data->screen == UI_SCREEN_WIFI) {
         line(safe, 119);
-        for (uint8_t i = 0; i < data->detail_count; ++i) {
-            const lv_coord_t y = (lv_coord_t)(124 + i * 39);
-            text(safe, data->detail_labels[i], 0, y, UI_SAFE_SIZE, 17,
-                 &ui_font_cjk_12, color(0x858f9c), LV_TEXT_ALIGN_CENTER, false);
-            text(safe, data->detail_values[i], 0, y + 16, UI_SAFE_SIZE, 22,
-                 &ui_font_mono_16, color(0xe0e4ea), LV_TEXT_ALIGN_CENTER, false);
+        if (data->detail_count == 0 && data->caption[0] != '\0') {
+            text(safe, data->caption, 0, 124, UI_SAFE_SIZE, 128,
+                 &ui_font_cjk_18, color(0xd6d9df), LV_TEXT_ALIGN_CENTER, true);
         }
-        line(safe, 202);
-        view->pulse = container(safe, 69, 211, 6, 6);
-        lv_obj_set_style_radius(view->pulse, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(view->pulse, color(0x3b82f6), 0);
-        lv_obj_set_style_bg_opa(view->pulse, LV_OPA_COVER, 0);
-        text(safe, data->status, 82, 204, 240, 23, &ui_font_cjk_14,
-             color(0x3b82f6), LV_TEXT_ALIGN_LEFT, false);
+        const bool ready = data->detail_count == UI_DETAIL_COUNT_MAX;
+        for (uint8_t i = 0; i < data->detail_count; ++i) {
+            if (ready) {
+                static const lv_coord_t label_y[] = {120, 166, 222};
+                static const lv_coord_t value_y[] = {134, 184, 240};
+                static const lv_coord_t value_height[] = {33, 42, 33};
+                static const lv_font_t *const value_fonts[] = {
+                    &ui_font_cjk_20,
+                    &ui_font_cjk_26_medium,
+                    &ui_font_cjk_20,
+                };
+                text(safe, data->detail_labels[i], 0, label_y[i], UI_SAFE_SIZE,
+                     30, &ui_font_cjk_18, color(0x858f9c),
+                     LV_TEXT_ALIGN_CENTER, false);
+                text(safe, data->detail_values[i], 0, value_y[i], UI_SAFE_SIZE,
+                     value_height[i], value_fonts[i], color(0xe0e4ea),
+                     LV_TEXT_ALIGN_CENTER, false);
+            } else {
+                const lv_coord_t y = (lv_coord_t)(122 + i * 49);
+                text(safe, data->detail_labels[i], 0, y, UI_SAFE_SIZE,
+                     22, &ui_font_cjk_12, color(0x858f9c),
+                     LV_TEXT_ALIGN_CENTER, false);
+                text(safe, data->detail_values[i], 0, y + 22,
+                     UI_SAFE_SIZE, 25, &ui_font_mono_16,
+                     color(0xe0e4ea), LV_TEXT_ALIGN_CENTER, false);
+            }
+        }
+        if (data->detail_count > 0 &&
+            data->detail_count != UI_DETAIL_COUNT_MAX) {
+            line(safe, 224);
+        }
+        if (data->status[0] != '\0') {
+            wifi_status(view, safe, data, ready);
+        }
     } else if (data->screen == UI_SCREEN_SAFETY) {
         text(safe, data->caption, 8, 124, UI_SAFE_SIZE - 16, 99,
              &ui_font_cjk_18, color(0xd6d9df), LV_TEXT_ALIGN_CENTER, true);

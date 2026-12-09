@@ -343,6 +343,8 @@ static void undefined_system_state_is_unknown_but_does_not_block_pairing(void)
     const grinder_snapshot_t *snapshot = grinder_session_snapshot(&session);
     HOST_TEST_ASSERT_TRUE(snapshot->connected);
     HOST_TEST_ASSERT_EQ_INT(GRINDER_ACTIVITY_UNKNOWN, snapshot->activity);
+    HOST_TEST_ASSERT_TRUE(snapshot->sys_state_valid);
+    HOST_TEST_ASSERT_EQ_INT(2, snapshot->sys_state);
 }
 
 static void begin_initial_reads(fake_transport_t *fake,

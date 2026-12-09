@@ -529,27 +529,112 @@ static void rebuild_view(ui_controller_t *ui)
     } else if (ui->screen == UI_SCREEN_SETTINGS) {
         rebuild_settings_list(ui);
     } else if (ui->screen == UI_SCREEN_WIFI) {
-        ui->view.tone = UI_TONE_BLUE;
-        ui->view.action_enabled = true;
-        ui->view.detail_count = 2;
         snprintf(ui->view.title, sizeof(ui->view.title), "%s",
                  i18n_translate(ui->i18n, "settings.wifi"));
-        snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
-                 i18n_translate(ui->i18n, "wifi.softap"));
-        snprintf(ui->view.detail_labels[0], sizeof(ui->view.detail_labels[0]),
-                 "%s", i18n_translate(ui->i18n, "wifi.ssid"));
-        snprintf(ui->view.detail_values[0], sizeof(ui->view.detail_values[0]),
-                 "%s", "BOCHOY-GW-8F2C");
-        snprintf(ui->view.detail_labels[1], sizeof(ui->view.detail_labels[1]),
-                 "%s", i18n_translate(ui->i18n, "wifi.open"));
-        snprintf(ui->view.detail_values[1], sizeof(ui->view.detail_values[1]),
-                 "%s", "192.168.4.1");
-        snprintf(ui->view.status, sizeof(ui->view.status), "%s",
-                 i18n_translate(ui->i18n, "wifi.waiting"));
-        snprintf(ui->view.action, sizeof(ui->view.action), "%s",
-                 i18n_translate(ui->i18n, "wifi.action.refresh"));
         snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
                  i18n_translate(ui->i18n, "settings.subpage.hint"));
+        ui->view.action_enabled = true;
+        if (ui->wifi_reprovision_confirmation) {
+            ui->view.tone = UI_TONE_AMBER;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.reprovision.subtitle"));
+            snprintf(ui->view.status, sizeof(ui->view.status), "%s",
+                     i18n_translate(ui->i18n, "wifi.reprovision.title"));
+            snprintf(ui->view.action, sizeof(ui->view.action), "%s",
+                     i18n_translate(ui->i18n, "common.confirm"));
+            snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
+                     i18n_translate(ui->i18n, "wifi.reprovision.hint"));
+        } else if (ui->wifi->provisioning_active && ui->wifi->provisioning_failed) {
+            ui->view.tone = UI_TONE_RED;
+            ui->view.action_enabled = false;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.softap.failed"));
+        } else if (ui->wifi->provisioning_active && !ui->wifi->provisioning_ready) {
+            ui->view.tone = UI_TONE_BLUE;
+            ui->view.spinner = true;
+            ui->view.action_enabled = false;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.softap.starting"));
+            snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
+                     i18n_translate(ui->i18n, "wifi.provisioning.hint"));
+        } else if (ui->wifi->provisioning_active) {
+            static const char *const detail_keys[UI_DETAIL_COUNT_MAX] = {
+                "wifi.ssid", "wifi.password", "wifi.open",
+            };
+            const char *const values[UI_DETAIL_COUNT_MAX] = {
+                ui->wifi->ap_name, ui->wifi->ap_password, "http://192.168.8.1",
+            };
+            ui->view.tone = UI_TONE_BLUE;
+            ui->view.action_enabled = false;
+            ui->view.detail_count = UI_DETAIL_COUNT_MAX;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.softap"));
+            for (uint8_t i = 0; i < UI_DETAIL_COUNT_MAX; ++i) {
+                snprintf(ui->view.detail_labels[i],
+                         sizeof(ui->view.detail_labels[i]), "%s",
+                         i18n_translate(ui->i18n, detail_keys[i]));
+                snprintf(ui->view.detail_values[i],
+                         sizeof(ui->view.detail_values[i]), "%s", values[i]);
+            }
+            snprintf(ui->view.status, sizeof(ui->view.status), "%s",
+                     i18n_translate(ui->i18n, "wifi.waiting"));
+            snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
+                     i18n_translate(ui->i18n, "wifi.provisioning.hint"));
+        } else if (ui->wifi->state == WIFI_STATE_CONNECTED) {
+            ui->view.tone = UI_TONE_MINT;
+            ui->view.detail_count = 2;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "connection.connected"));
+            snprintf(ui->view.detail_labels[0], sizeof(ui->view.detail_labels[0]),
+                     "%s", i18n_translate(ui->i18n, "wifi.station.ssid"));
+            snprintf(ui->view.detail_values[0], sizeof(ui->view.detail_values[0]),
+                     "%s", ui->wifi->ssid);
+            snprintf(ui->view.detail_labels[1], sizeof(ui->view.detail_labels[1]),
+                     "%s", i18n_translate(ui->i18n, "info.ip"));
+            snprintf(ui->view.detail_values[1], sizeof(ui->view.detail_values[1]),
+                     "%s", ui->wifi->ip);
+            snprintf(ui->view.status, sizeof(ui->view.status), "%s",
+                     i18n_translate(ui->i18n, "wifi.connected"));
+            snprintf(ui->view.action, sizeof(ui->view.action), "%s",
+                     i18n_translate(ui->i18n, "wifi.action.reprovision"));
+        } else if (ui->wifi->state == WIFI_STATE_FAILED) {
+            ui->view.tone = UI_TONE_RED;
+            ui->view.detail_count = 1;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.failed"));
+            snprintf(ui->view.detail_labels[0], sizeof(ui->view.detail_labels[0]),
+                     "%s", i18n_translate(ui->i18n, "wifi.station.ssid"));
+            snprintf(ui->view.detail_values[0], sizeof(ui->view.detail_values[0]),
+                     "%s", ui->wifi->ssid);
+            snprintf(ui->view.status, sizeof(ui->view.status), "%s",
+                     i18n_translate(ui->i18n, "wifi.failed"));
+            snprintf(ui->view.action, sizeof(ui->view.action), "%s",
+                     i18n_translate(ui->i18n, "wifi.action.reprovision"));
+        } else if (ui->wifi->state == WIFI_STATE_CONNECTING) {
+            ui->view.tone = UI_TONE_BLUE;
+            ui->view.spinner = true;
+            ui->view.detail_count = 1;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "connection.connecting"));
+            snprintf(ui->view.detail_labels[0], sizeof(ui->view.detail_labels[0]),
+                     "%s", i18n_translate(ui->i18n, "wifi.station.ssid"));
+            snprintf(ui->view.detail_values[0], sizeof(ui->view.detail_values[0]),
+                     "%s", ui->wifi->ssid);
+            snprintf(ui->view.status, sizeof(ui->view.status), "%s",
+                     i18n_translate(ui->i18n, "wifi.connecting"));
+            snprintf(ui->view.action, sizeof(ui->view.action), "%s",
+                     i18n_translate(ui->i18n, "wifi.action.reprovision"));
+        } else if (ui->wifi->state == WIFI_STATE_UNCONFIGURED) {
+            ui->view.tone = UI_TONE_GRAY;
+            snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
+                     i18n_translate(ui->i18n, "wifi.unconfigured"));
+            snprintf(ui->view.caption, sizeof(ui->view.caption), "%s\n%s\n%s",
+                     i18n_translate(ui->i18n, "wifi.guide.start"),
+                     i18n_translate(ui->i18n, "wifi.guide.connect"),
+                     i18n_translate(ui->i18n, "wifi.guide.open"));
+            snprintf(ui->view.action, sizeof(ui->view.action), "%s",
+                     i18n_translate(ui->i18n, "wifi.action.provision"));
+        }
     } else if (ui->screen == UI_SCREEN_BIND) {
         grinder_snapshot_t snapshot;
         grinder_device_get_snapshot(ui->actions->device, &snapshot);
@@ -600,8 +685,11 @@ static void rebuild_view(ui_controller_t *ui)
         static const char *const label_keys[UI_DETAIL_COUNT_MAX] = {
             "info.ip", "info.firmware", "info.controller",
         };
-        static const char *const values[UI_DETAIL_COUNT_MAX] = {
-            "192.168.1.86", "v0.8", "ESP32-S3",
+        const char *const values[UI_DETAIL_COUNT_MAX] = {
+            ui->wifi->state == WIFI_STATE_CONNECTED
+                ? ui->wifi->ip
+                : i18n_translate(ui->i18n, "info.ip.unavailable"),
+            ("v" BOCHOY_FIRMWARE_VERSION), "ESP32-S3",
         };
         ui->view.tone = UI_TONE_GRAY;
         ui->view.action_enabled = true;
@@ -609,7 +697,7 @@ static void rebuild_view(ui_controller_t *ui)
         snprintf(ui->view.title, sizeof(ui->view.title), "%s",
                  i18n_translate(ui->i18n, "settings.info"));
         snprintf(ui->view.subtitle, sizeof(ui->view.subtitle), "%s",
-                 "BOCHOY-GW-8F2C");
+                 ui->wifi->ap_name);
         for (uint8_t i = 0; i < UI_DETAIL_COUNT_MAX; ++i) {
             snprintf(ui->view.detail_labels[i], sizeof(ui->view.detail_labels[i]),
                      "%s", i18n_translate(ui->i18n, label_keys[i]));
@@ -634,7 +722,7 @@ static void rebuild_view(ui_controller_t *ui)
         snprintf(ui->view.hint, sizeof(ui->view.hint), "%s",
                  i18n_translate(ui->i18n, "settings.subpage.hint"));
     } else if (ui->screen == UI_SCREEN_OTA) {
-        const char *version_arguments[] = {"v0.8"};
+        const char *version_arguments[] = {("v" BOCHOY_FIRMWARE_VERSION)};
         ui->view.tone = UI_TONE_GRAY;
         ui->view.action_enabled = true;
         snprintf(ui->view.title, sizeof(ui->view.title), "%s",
@@ -839,12 +927,13 @@ static void rebuild_view(ui_controller_t *ui)
 }
 
 void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
-                        settings_store_t *settings)
+                        settings_store_t *settings, wifi_manager_t *wifi)
 {
     memset(ui, 0, sizeof(*ui));
     ui->actions = actions;
     ui->i18n = i18n;
     ui->settings = settings;
+    ui->wifi = wifi;
     (void)i18n_set_language(i18n, settings_store_language(settings));
     ui->screen = UI_SCREEN_HOME;
     if (!settings_store_has_paired_grinder(settings) &&
@@ -861,6 +950,9 @@ void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
 
 void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
 {
+    if (ui->wifi->state != WIFI_STATE_CONNECTED) {
+        ui->wifi_reprovision_confirmation = false;
+    }
     if (ui->screen == UI_SCREEN_BIND && ui->bind_pairing_pending) {
         grinder_snapshot_t snapshot;
         grinder_device_get_snapshot(ui->actions->device, &snapshot);
@@ -890,6 +982,10 @@ void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
             } else {
                 return_home_with_comparison(ui, now_ms);
             }
+        } else if (ui->screen == UI_SCREEN_WIFI) {
+            wifi_manager_cancel_provisioning(ui->wifi);
+            ui->wifi_reprovision_confirmation = false;
+            ui->screen = UI_SCREEN_SETTINGS;
         } else if (is_settings_subpage(ui->screen)) {
             ui->screen = UI_SCREEN_SETTINGS;
         } else {
@@ -1015,6 +1111,20 @@ void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms)
         if (ui->screen == UI_SCREEN_LANGUAGE) {
             ui->language_draft = settings_store_language(ui->settings);
             ui->language_save_failed = false;
+        }
+        rebuild_view(ui);
+        return;
+    }
+    if (ui->screen == UI_SCREEN_WIFI) {
+        if (ui->wifi->state == WIFI_STATE_CONNECTED && !ui->wifi->provisioning_active) {
+            if (ui->wifi_reprovision_confirmation) {
+                ui->wifi_reprovision_confirmation = false;
+                (void)wifi_manager_start_provisioning(ui->wifi, now_ms);
+            } else {
+                ui->wifi_reprovision_confirmation = true;
+            }
+        } else if (!ui->wifi->provisioning_active) {
+            (void)wifi_manager_start_provisioning(ui->wifi, now_ms);
         }
         rebuild_view(ui);
         return;

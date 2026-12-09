@@ -154,6 +154,122 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn("连续 3 分钟", plan)
         self.assertIn("两次参数同步", plan)
 
+    def test_push_tool_usage_and_unverified_network_boundary_are_documented(self):
+        for name in ("README.md", "README.en.md"):
+            with self.subTest(readme=name):
+                source = document(name)
+                self.assertIn("tools/push_recipes.py --host", source)
+                self.assertIn("bochoy-gw.local", source)
+                self.assertIn("recipes.json", source)
+        self.assertIn("2026-12-09 已完成一次实板配网", document("README.md"))
+        self.assertIn("100 次只读状态请求", document("README.md"))
+        self.assertIn("p95 = 288.258 ms", document("README.md"))
+        self.assertIn("其余实板网络验收仍未完成", document("README.md"))
+        self.assertIn(
+            "One on-device provisioning transaction completed on 2026-12-09",
+            document("README.en.md"),
+        )
+        self.assertIn("100 read-only status requests", document("README.en.md"))
+        self.assertIn("p95 = 288.258 ms", document("README.en.md"))
+        self.assertIn(
+            "The remaining on-device network acceptance has not run",
+            document("README.en.md"),
+        )
+        self.assertNotIn("HTTP、Wi-Fi 配网和 OTA 尚未实现", document("README.md"))
+        self.assertNotIn(
+            "HTTP, Wi-Fi provisioning, and OTA are not implemented",
+            document("README.en.md"),
+        )
+        adr = document("docs/adr/0004-m3-network-provisioning-and-discovery.md")
+        for required in (
+            "2026-12-09 实板记录",
+            "free=84743",
+            "free=78499",
+            "free=63311",
+            "free=60795",
+            "elapsed_ms=106",
+            "100/100",
+            "p95 = 288.258 ms",
+            "最大 1224.789 ms",
+            "30 分钟联合运行尚未执行",
+        ):
+            with self.subTest(requirement=required):
+                self.assertIn(required, adr)
+        api = document("docs/api.md")
+        self.assertIn("tools/push_recipes.py --host", api)
+        self.assertIn("不自动重试", api)
+
+    def test_four_wifi_layout_fixes_are_recorded_as_user_accepted(self):
+        for name in (
+            "README.md",
+            "README.en.md",
+            "docs/adr/0004-m3-network-provisioning-and-discovery.md",
+        ):
+            with self.subTest(document=name):
+                source = document(name)
+                if name == "README.en.md":
+                    self.assertIn(
+                        "the user accepted four Wi-Fi layout fixes on device",
+                        source,
+                    )
+                    self.assertIn("initial-guide last-line clipping", source)
+                else:
+                    self.assertIn(
+                        "2026-12-09 用户已实板验收通过四项 Wi-Fi 布局",
+                        source,
+                    )
+                    for required in (
+                        "已连接状态居中",
+                        "重新配网确认",
+                        "热点信息",
+                        "首次配网引导",
+                    ):
+                        self.assertIn(required, source)
+
+    def test_m3_network_decisions_and_version_are_recorded(self):
+        adr = document("docs/adr/0004-m3-network-provisioning-and-discovery.md")
+        for required in (
+            "192.168.8.1",
+            "随机 8 位数字",
+            "DNS",
+            "302",
+            "自动扫描",
+            "非阻塞",
+            "提交后保持 SoftAP",
+            "失败时保留热点",
+            "20 行",
+            "10 分钟",
+            "取得 IP 后才保存",
+            "不自动开放 SoftAP",
+            "64 KiB",
+            "2 个并发",
+            "10 秒",
+            "413",
+            "0xFCB0",
+            "ADV_NONCONN_IND",
+            "12 MB",
+            "NVS",
+            "espressif/mdns",
+            "0.8",
+            "当前发布版本 **0.9**",
+            "未经真机验证",
+        ):
+            with self.subTest(requirement=required):
+                self.assertIn(required, adr)
+        api = document("docs/api.md")
+        self.assertIn("0xFCB0", api)
+        self.assertNotIn("随机 10 位数字", adr)
+        self.assertIn('"firmware": "0.9"', api)
+        self.assertNotIn('"firmware": "0.8"', api)
+        self.assertNotIn('"firmware": "0.1.0"', api)
+        context = document("CONTEXT.md")
+        self.assertIn("**Provisioning Session**", context)
+        self.assertIn("**Gateway Discovery**", context)
+        plan = document("docs/PLAN.md")
+        for required in ("192.168.8.1", "100 次", "p95 < 500 ms", "30 分钟"):
+            with self.subTest(requirement=required):
+                self.assertIn(required, plan)
+
 
 if __name__ == "__main__":
     unittest.main()

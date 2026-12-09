@@ -1,6 +1,8 @@
 #include "host_test.h"
 #include "i18n.h"
 
+#include <stdio.h>
+
 static void chinese_is_default_and_missing_keys_fall_back_to_the_key(void)
 {
     i18n_t i18n;
@@ -158,6 +160,23 @@ static void chinese_and_english_key_sets_must_match_regardless_of_order(void)
     HOST_TEST_ASSERT_TRUE(!i18n_key_sets_equal(&i18n));
 }
 
+static void language_pack_accepts_the_additional_scan_strings(void)
+{
+    i18n_t i18n;
+    char text[8192];
+    size_t used = 0;
+    for (size_t i = 0; i < 202; ++i) {
+        const int written = snprintf(text + used, sizeof(text) - used,
+                                     "scan.key.%03d=value%03d\n", (int)i, (int)i);
+        HOST_TEST_ASSERT_TRUE(written > 0 && (size_t)written < sizeof(text) - used);
+        used += (size_t)written;
+    }
+
+    i18n_init(&i18n);
+    HOST_TEST_ASSERT_TRUE(i18n_load(&i18n, I18N_LANGUAGE_ZH, text));
+    HOST_TEST_ASSERT_STREQ("value201", i18n_translate(&i18n, "scan.key.201"));
+}
+
 int main(void)
 {
     HOST_TEST_RUN(chinese_is_default_and_missing_keys_fall_back_to_the_key);
@@ -167,6 +186,7 @@ int main(void)
     HOST_TEST_RUN(parser_decodes_value_escapes_and_rejects_unknown_escapes);
     HOST_TEST_RUN(formatter_replaces_numbered_placeholders_and_checks_capacity);
     HOST_TEST_RUN(chinese_and_english_key_sets_must_match_regardless_of_order);
+    HOST_TEST_RUN(language_pack_accepts_the_additional_scan_strings);
 
     return host_test_report("i18n");
 }

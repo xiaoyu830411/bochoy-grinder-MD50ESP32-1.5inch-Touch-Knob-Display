@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define I18N_MAX_KEYS 192
+#define I18N_MAX_KEYS 208
 #define I18N_KEY_CAPACITY 64
 #define I18N_VALUE_CAPACITY 256
 

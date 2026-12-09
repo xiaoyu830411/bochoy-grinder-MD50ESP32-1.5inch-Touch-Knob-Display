@@ -27,6 +27,8 @@ typedef struct {
     bool connecting;
     bool reconnecting;
     grinder_activity_t activity;
+    bool sys_state_valid;
+    uint16_t sys_state;
     bool current_grind_valid;
     uint16_t current_grind;
     bool target_grind_valid;

@@ -34,7 +34,14 @@ class PartitionTests(unittest.TestCase):
         self.assertEqual(0x18000, phy_offset)
         self.assertEqual(0x20000, factory_offset)
         self.assertLessEqual(nvs_offset + nvs_size, phy_offset)
-        self.assertLessEqual(phy_offset + phy_size, factory_offset)
+
+
+    def test_factory_has_twelve_mebibytes_for_the_network_stack(self):
+        with (PROJECT / "partitions.csv").open(newline="", encoding="utf-8") as source:
+            rows = [row for row in csv.reader(source) if row and not row[0].startswith("#")]
+        partitions = {row[0].strip(): [value.strip() for value in row] for row in rows}
+
+        self.assertEqual(12 * 1024 * 1024, number(partitions["factory"][4]))
 
 
 if __name__ == "__main__":

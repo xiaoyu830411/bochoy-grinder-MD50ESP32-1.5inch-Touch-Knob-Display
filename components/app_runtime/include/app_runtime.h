@@ -16,8 +16,15 @@ typedef struct {
     bool uses_crystal;
     actions_t actions;
     i18n_t i18n;
+    wifi_manager_t wifi;
     ui_controller_t ui;
 } app_runtime_t;
+
+typedef struct {
+    const char *gateway_name;
+    wifi_manager_random_fn random;
+    void *random_context;
+} app_network_config_t;
 
 typedef enum {
     APP_INPUT_ROTATE = 0,
@@ -43,6 +50,9 @@ bool app_runtime_init_crystal(app_runtime_t *runtime,
                               const grinder_transport_t *transport,
                               const char *chinese_pack,
                               const char *english_pack);
+bool app_runtime_init_network(app_runtime_t *runtime,
+                              const recipe_storage_t *storage,
+                              const app_network_config_t *config);
 void app_runtime_tick(app_runtime_t *runtime, uint32_t now_ms);
 void app_runtime_handle_input(app_runtime_t *runtime, const app_input_t *input,
                               uint32_t now_ms);

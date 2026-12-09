@@ -2,6 +2,7 @@
 #include "demo_device.h"
 #include "host_test.h"
 #include "recipe_seed.h"
+#include "wifi_manager.h"
 
 #include <string.h>
 
@@ -25,6 +26,8 @@ typedef struct {
     memory_storage_t memory;
     recipe_store_t store;
     settings_store_t settings;
+    wifi_manager_t wifi;
+    uint32_t random_value;
     demo_device_t demo;
     actions_t actions;
     i18n_t i18n;
@@ -112,6 +115,12 @@ static grinder_snapshot_t demo_idle_snapshot(void)
     };
 }
 
+static uint32_t sequential_random(void *context)
+{
+    uint32_t *next = context;
+    return (*next)++;
+}
+
 static void fixture_init(ui_fixture_t *fixture)
 {
     memset(fixture, 0, sizeof(*fixture));
@@ -186,7 +195,23 @@ static void fixture_init(ui_fixture_t *fixture)
         "wifi.ssid=热点名称\n"
         "wifi.open=手机连接后打开\n"
         "wifi.waiting=等待手机连接…\n"
-        "wifi.action.refresh=短按刷新状态\n"
+        "wifi.unconfigured=尚未配网\n"
+        "wifi.guide.start=1. 短按开启热点\n"
+        "wifi.guide.connect=2. 连接 BOCHOY-GW 热点\n"
+        "wifi.guide.open=3. 打开 http://192.168.8.1\n"
+        "wifi.softap.starting=正在开启热点…\n"
+        "wifi.softap.failed=热点开启失败，请长按返回\n"
+        "wifi.action.provision=短按开始配网\n"
+        "wifi.password=热点密码\n"
+        "wifi.provisioning.hint=长按取消配网并返回\n"
+        "wifi.station.ssid=网络名称\n"
+        "wifi.connected=网络已连接\n"
+        "wifi.action.reprovision=短按重新配网\n"
+        "wifi.connecting=正在连接网络…\n"
+        "wifi.failed=网络连接失败\n"
+        "wifi.reprovision.title=重新配网？\n"
+        "wifi.reprovision.subtitle=将断开当前网络\n"
+        "wifi.reprovision.hint=再次短按确认 · 长按取消\n"
         "settings.bind=磨豆机绑定 / 解绑\n"
         "bind.title=磨豆机绑定\n"
         "bind.scanning=正在扫描磨豆机…\n"
@@ -198,6 +223,7 @@ static void fixture_init(ui_fixture_t *fixture)
         "bind.action.connect=短按绑定\n"
         "settings.info=设备信息\n"
         "info.ip=IP 地址\n"
+        "info.ip.unavailable=未配置\n"
         "info.firmware=固件版本\n"
         "info.controller=主控\n"
         "info.action.back=短按返回\n"
@@ -322,7 +348,18 @@ static void fixture_init(ui_fixture_t *fixture)
         "wifi.ssid=Network name\n"
         "wifi.open=Open after connecting your phone\n"
         "wifi.waiting=Waiting for phone connection…\n"
-        "wifi.action.refresh=Short press to refresh status\n"
+        "wifi.unconfigured=Not configured\n"
+        "wifi.action.provision=Short press to start setup\n"
+        "wifi.password=Hotspot password\n"
+        "wifi.provisioning.hint=Long press to cancel setup and return\n"
+        "wifi.station.ssid=Network name\n"
+        "wifi.connected=Network connected\n"
+        "wifi.action.reprovision=Short press to set up again\n"
+        "wifi.connecting=Connecting to network…\n"
+        "wifi.failed=Network connection failed\n"
+        "wifi.reprovision.title=Set up Wi-Fi again?\n"
+        "wifi.reprovision.subtitle=The current network will disconnect\n"
+        "wifi.reprovision.hint=Short press again to confirm · long press to cancel\n"
         "settings.bind=Grinder binding / unbinding\n"
         "bind.title=Grinder binding\n"
         "bind.scanning=Scanning for grinders…\n"
@@ -334,6 +371,7 @@ static void fixture_init(ui_fixture_t *fixture)
         "bind.action.connect=Short press to bind\n"
         "settings.info=Device information\n"
         "info.ip=IP address\n"
+        "info.ip.unavailable=Not configured\n"
         "info.firmware=Firmware version\n"
         "info.controller=Controller\n"
         "info.action.back=Short press to return\n"
@@ -356,6 +394,11 @@ static void fixture_init(ui_fixture_t *fixture)
         "home.settings.action=Short press to enter Settings\n"
         "home.settings.hint=Long press to return Home\n");
     strcat(english_pack,
+        "wifi.guide.start=1. Short press to start the hotspot\n"
+        "wifi.guide.connect=2. Join the BOCHOY-GW hotspot\n"
+        "wifi.guide.open=3. Open http://192.168.8.1\n"
+        "wifi.softap.starting=Starting hotspot…\n"
+        "wifi.softap.failed=Hotspot failed; long press to return\n"
         "run.step.1=Step 1\n"
         "run.step.2=Step 2\n"
         "run.step.3=Step 3\n"
@@ -409,8 +452,13 @@ static void fixture_init(ui_fixture_t *fixture)
                             actions_select(&fixture->actions,
                                            recipe_store_selection(&fixture->store),
                                            0));
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_init(&fixture->wifi, &storage,
+                                              "BOCHOY-GW-8F2C", sequential_random,
+                                              &fixture->random_value));
+    wifi_manager_start(&fixture->wifi);
     ui_controller_init(&fixture->ui, &fixture->actions, &fixture->i18n,
-                       &fixture->settings);
+                       &fixture->settings, &fixture->wifi);
 }
 
 static void fixture_tick(ui_fixture_t *fixture, uint32_t now_ms)
@@ -1477,7 +1525,7 @@ static void long_press_discards_an_unconfirmed_language_selection(void)
     HOST_TEST_ASSERT_STREQ("设置", view->title);
 }
 
-static void wifi_page_exposes_the_prototype_demo_credentials_and_refresh_action(void)
+static void unconfigured_wifi_page_offers_local_provisioning_without_demo_credentials(void)
 {
     ui_fixture_t fixture;
 
@@ -1488,25 +1536,366 @@ static void wifi_page_exposes_the_prototype_demo_credentials_and_refresh_action(
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_WIFI, view->screen);
-    HOST_TEST_ASSERT_EQ_INT(UI_TONE_BLUE, view->tone);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
     HOST_TEST_ASSERT_STREQ("WiFi 配网", view->title);
-    HOST_TEST_ASSERT_STREQ("SoftAP 已开启", view->subtitle);
-    HOST_TEST_ASSERT_EQ_INT(2, view->detail_count);
-    HOST_TEST_ASSERT_STREQ("热点名称", view->detail_labels[0]);
-    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-8F2C", view->detail_values[0]);
-    HOST_TEST_ASSERT_STREQ("手机连接后打开", view->detail_labels[1]);
-    HOST_TEST_ASSERT_STREQ("192.168.4.1", view->detail_values[1]);
-    HOST_TEST_ASSERT_STREQ("等待手机连接…", view->status);
-    HOST_TEST_ASSERT_STREQ("短按刷新状态", view->action);
+    HOST_TEST_ASSERT_STREQ("尚未配网", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(0, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("1. 短按开启热点\n2. 连接 BOCHOY-GW 热点\n"
+                           "3. 打开 http://192.168.8.1", view->caption);
+    HOST_TEST_ASSERT_EQ_INT('\0', view->status[0]);
+    HOST_TEST_ASSERT_STREQ("短按开始配网", view->action);
     HOST_TEST_ASSERT_STREQ("长按返回设置", view->hint);
     HOST_TEST_ASSERT_TRUE(view->action_enabled);
+    HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_active);
 }
 
-static void info_page_exposes_the_prototype_demo_device_details(void)
+static void unconfigured_wifi_short_press_starts_a_local_provisioning_session(void)
 {
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-8F2C", fixture.wifi.ap_name);
+    HOST_TEST_ASSERT_STREQ("01234567", fixture.wifi.ap_password);
+    HOST_TEST_ASSERT_EQ_INT(400, fixture.wifi.provisioning_last_activity);
+    HOST_TEST_ASSERT_TRUE(!wifi_credentials_store_has(&fixture.wifi.credentials));
+}
+
+static void physical_short_press_shows_softap_starting_before_credentials_are_ready(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_press_down(&fixture.ui, 400);
+    ui_controller_press_up(&fixture.ui, 401);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_ready);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_BLUE, view->tone);
+    HOST_TEST_ASSERT_TRUE(view->spinner);
+    HOST_TEST_ASSERT_STREQ("正在开启热点…", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(0, view->detail_count);
+    HOST_TEST_ASSERT_EQ_INT('\0', view->status[0]);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
+    HOST_TEST_ASSERT_STREQ("长按取消配网并返回", view->hint);
+}
+
+static void softap_start_failure_is_visible_without_exposing_unusable_credentials(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_softap_start_failed(&fixture.wifi));
+    fixture_tick(&fixture, 401);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_RED, view->tone);
+    HOST_TEST_ASSERT_TRUE(!view->spinner);
+    HOST_TEST_ASSERT_STREQ("热点开启失败，请长按返回", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(0, view->detail_count);
+    HOST_TEST_ASSERT_EQ_INT('\0', view->status[0]);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
+    HOST_TEST_ASSERT_STREQ("长按返回设置", view->hint);
+}
+
+static void provisioning_wifi_page_exposes_session_credentials_and_fixed_setup_url(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_softap_started(&fixture.wifi));
+    fixture_tick(&fixture, 401);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_WIFI, view->screen);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_BLUE, view->tone);
+    HOST_TEST_ASSERT_STREQ("SoftAP 已开启", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(3, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("热点名称", view->detail_labels[0]);
+    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-8F2C", view->detail_values[0]);
+    HOST_TEST_ASSERT_STREQ("热点密码", view->detail_labels[1]);
+    HOST_TEST_ASSERT_STREQ("01234567", view->detail_values[1]);
+    HOST_TEST_ASSERT_STREQ("手机连接后打开", view->detail_labels[2]);
+    HOST_TEST_ASSERT_STREQ("http://192.168.8.1", view->detail_values[2]);
+    HOST_TEST_ASSERT_STREQ("等待手机连接…", view->status);
+    HOST_TEST_ASSERT_EQ_INT('\0', view->action[0]);
+    HOST_TEST_ASSERT_TRUE(!view->action_enabled);
+    HOST_TEST_ASSERT_STREQ("长按取消配网并返回", view->hint);
+}
+
+static void long_press_cancels_starting_ready_and_failed_provisioning(void)
+{
+    for (uint8_t state = 0; state < 3; ++state) {
+        ui_fixture_t fixture;
+        fixture_init(&fixture);
+        ui_controller_rotate(&fixture.ui, -1, 100);
+        ui_controller_short_press(&fixture.ui, 200);
+        ui_controller_short_press(&fixture.ui, 300);
+        ui_controller_short_press(&fixture.ui, 400);
+        if (state == 1) {
+            HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                                    wifi_manager_on_softap_started(&fixture.wifi));
+        } else if (state == 2) {
+            HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                                    wifi_manager_on_softap_start_failed(&fixture.wifi));
+        }
+        ui_controller_press_down(&fixture.ui, 500);
+        fixture_tick(&fixture, 2500);
+        ui_controller_press_up(&fixture.ui, 2501);
+
+        HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_SETTINGS,
+                                ui_controller_view_data(&fixture.ui)->screen);
+        HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_active);
+        HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_ready);
+        HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_failed);
+        HOST_TEST_ASSERT_EQ_INT('\0', fixture.wifi.ap_password[0]);
+        HOST_TEST_ASSERT_TRUE(!wifi_credentials_store_has(&fixture.wifi.credentials));
+    }
+}
+
+static void connected_wifi_page_shows_the_actual_station_ssid_and_ip(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_got_ip(&fixture.wifi,
+                                                   "192.168.1.50"));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_MINT, view->tone);
+    HOST_TEST_ASSERT_STREQ("已连接", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(2, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("网络名称", view->detail_labels[0]);
+    HOST_TEST_ASSERT_STREQ("HomeWiFi", view->detail_values[0]);
+    HOST_TEST_ASSERT_STREQ("IP 地址", view->detail_labels[1]);
+    HOST_TEST_ASSERT_STREQ("192.168.1.50", view->detail_values[1]);
+    HOST_TEST_ASSERT_STREQ("网络已连接", view->status);
+    HOST_TEST_ASSERT_STREQ("短按重新配网", view->action);
+    HOST_TEST_ASSERT_TRUE(view->action_enabled);
+}
+
+static void wifi_page_refreshes_from_connecting_to_connected_without_input(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_BLUE, view->tone);
+    HOST_TEST_ASSERT_TRUE(view->spinner);
+    HOST_TEST_ASSERT_STREQ("正在连接…", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(1, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("网络名称", view->detail_labels[0]);
+    HOST_TEST_ASSERT_STREQ("HomeWiFi", view->detail_values[0]);
+    HOST_TEST_ASSERT_STREQ("正在连接网络…", view->status);
+
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_got_ip(&fixture.wifi,
+                                                   "192.168.1.60"));
+    fixture_tick(&fixture, 400);
+    HOST_TEST_ASSERT_STREQ("网络已连接", view->status);
+    HOST_TEST_ASSERT_EQ_INT(2, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("192.168.1.60", view->detail_values[1]);
+    HOST_TEST_ASSERT_TRUE(!view->spinner);
+}
+
+static void failed_wifi_page_keeps_the_attempted_ssid_and_offers_reprovisioning(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "WrongNetwork",
+        .password = "wrong-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_connection_failed(&fixture.wifi));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_RED, view->tone);
+    HOST_TEST_ASSERT_TRUE(!view->spinner);
+    HOST_TEST_ASSERT_STREQ("网络连接失败", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(1, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("网络名称", view->detail_labels[0]);
+    HOST_TEST_ASSERT_STREQ("WrongNetwork", view->detail_values[0]);
+    HOST_TEST_ASSERT_STREQ("网络连接失败", view->status);
+    HOST_TEST_ASSERT_STREQ("短按重新配网", view->action);
+    HOST_TEST_ASSERT_TRUE(view->action_enabled);
+}
+
+static void failed_wifi_short_press_starts_provisioning_without_connected_confirmation(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "WrongNetwork",
+        .password = "wrong-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_connection_failed(&fixture.wifi));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_STREQ("01234567", fixture.wifi.ap_password);
+    HOST_TEST_ASSERT_EQ_INT(400, fixture.wifi.provisioning_last_activity);
+}
+
+static void connecting_wifi_short_press_starts_provisioning_without_connected_confirmation(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_STREQ("01234567", fixture.wifi.ap_password);
+    HOST_TEST_ASSERT_EQ_INT(400, fixture.wifi.provisioning_last_activity);
+}
+
+static void connected_reprovisioning_requires_a_second_confirming_short_press(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_got_ip(&fixture.wifi,
+                                                   "192.168.1.50"));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+
+    const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
+    HOST_TEST_ASSERT_TRUE(!fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_STATE_CONNECTED, fixture.wifi.state);
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_WIFI, view->screen);
+    HOST_TEST_ASSERT_EQ_INT(UI_TONE_AMBER, view->tone);
+    HOST_TEST_ASSERT_STREQ("重新配网？", view->status);
+    HOST_TEST_ASSERT_STREQ("将断开当前网络", view->subtitle);
+    HOST_TEST_ASSERT_EQ_INT(0, view->detail_count);
+    HOST_TEST_ASSERT_STREQ("确认", view->action);
+    HOST_TEST_ASSERT_STREQ("再次短按确认 · 长按取消", view->hint);
+
+    ui_controller_short_press(&fixture.ui, 500);
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+    HOST_TEST_ASSERT_STREQ("01234567", fixture.wifi.ap_password);
+    HOST_TEST_ASSERT_EQ_INT(500, fixture.wifi.provisioning_last_activity);
+}
+
+static void disconnect_during_reprovision_confirmation_cancels_the_pending_confirmation(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_got_ip(&fixture.wifi,
+                                                   "192.168.1.50"));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_short_press(&fixture.ui, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+    HOST_TEST_ASSERT_STREQ("重新配网？",
+                           ui_controller_view_data(&fixture.ui)->status);
+
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_connection_failed(&fixture.wifi));
+    fixture_tick(&fixture, 500);
+    HOST_TEST_ASSERT_STREQ("网络连接失败",
+                           ui_controller_view_data(&fixture.ui)->status);
+    ui_controller_short_press(&fixture.ui, 600);
+    HOST_TEST_ASSERT_TRUE(fixture.wifi.provisioning_active);
+}
+
+static void info_page_uses_real_identity_and_marks_ip_unavailable_without_network(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    strcpy(fixture.wifi.ap_name, "BOCHOY-GW-A1B2");
     ui_controller_rotate(&fixture.ui, -1, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_rotate(&fixture.ui, 2, 300);
@@ -1516,17 +1905,42 @@ static void info_page_exposes_the_prototype_demo_device_details(void)
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_INFO, view->screen);
     HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
     HOST_TEST_ASSERT_STREQ("设备信息", view->title);
-    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-8F2C", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-A1B2", view->subtitle);
     HOST_TEST_ASSERT_EQ_INT(3, view->detail_count);
     HOST_TEST_ASSERT_STREQ("IP 地址", view->detail_labels[0]);
-    HOST_TEST_ASSERT_STREQ("192.168.1.86", view->detail_values[0]);
+    HOST_TEST_ASSERT_STREQ("未配置", view->detail_values[0]);
     HOST_TEST_ASSERT_STREQ("固件版本", view->detail_labels[1]);
-    HOST_TEST_ASSERT_STREQ("v0.8", view->detail_values[1]);
+    HOST_TEST_ASSERT_STREQ("v0.9", view->detail_values[1]);
     HOST_TEST_ASSERT_STREQ("主控", view->detail_labels[2]);
     HOST_TEST_ASSERT_STREQ("ESP32-S3", view->detail_values[2]);
     HOST_TEST_ASSERT_STREQ("短按返回", view->action);
     HOST_TEST_ASSERT_STREQ("长按返回设置", view->hint);
     HOST_TEST_ASSERT_TRUE(view->action_enabled);
+}
+
+static void info_page_shows_the_connected_network_ip(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    const wifi_credentials_t credentials = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&fixture.wifi.credentials,
+                                                        &credentials));
+    wifi_manager_start(&fixture.wifi);
+    HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
+                            wifi_manager_on_got_ip(&fixture.wifi,
+                                                   "192.168.1.50"));
+    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_rotate(&fixture.ui, 2, 300);
+    ui_controller_short_press(&fixture.ui, 400);
+
+    HOST_TEST_ASSERT_STREQ("192.168.1.50",
+                           ui_controller_view_data(&fixture.ui)->detail_values[0]);
 }
 
 static void info_short_press_returns_to_the_selected_settings_item(void)
@@ -1599,7 +2013,7 @@ static void ota_page_exposes_the_prototype_demo_version_and_check_action(void)
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_OTA, view->screen);
     HOST_TEST_ASSERT_EQ_INT(UI_TONE_GRAY, view->tone);
     HOST_TEST_ASSERT_STREQ("OTA 更新", view->title);
-    HOST_TEST_ASSERT_STREQ("当前版本 v0.8", view->subtitle);
+    HOST_TEST_ASSERT_STREQ("当前版本 v0.9", view->subtitle);
     HOST_TEST_ASSERT_STREQ("已是最新版本", view->status);
     HOST_TEST_ASSERT_STREQ("上次检查：刚刚", view->caption);
     HOST_TEST_ASSERT_STREQ("短按检查更新", view->action);
@@ -1706,7 +2120,7 @@ static void pairing_test_init(pairing_test_device_t *pairing,
     pairing->device.ops = &pairing_test_ops;
     actions_init(&fixture->actions, &fixture->store, &pairing->device);
     ui_controller_init(&fixture->ui, &fixture->actions, &fixture->i18n,
-                       &fixture->settings);
+                       &fixture->settings, &fixture->wifi);
 }
 
 static void unpaired_scanning_device_starts_on_bind_page_with_real_advertisement(void)
@@ -2120,7 +2534,7 @@ static void controller_init_applies_the_persisted_language_to_immediate_view_dat
                             settings_store_set_language(&fixture.settings,
                                                         I18N_LANGUAGE_EN));
     ui_controller_init(&fixture.ui, &fixture.actions, &fixture.i18n,
-                       &fixture.settings);
+                       &fixture.settings, &fixture.wifi);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(I18N_LANGUAGE_EN, fixture.i18n.language);
@@ -2162,8 +2576,21 @@ int main(void)
     HOST_TEST_RUN(failed_language_write_keeps_current_language_and_reports_storage_error);
     HOST_TEST_RUN(language_page_exposes_localized_options_and_actions);
     HOST_TEST_RUN(long_press_discards_an_unconfirmed_language_selection);
-    HOST_TEST_RUN(wifi_page_exposes_the_prototype_demo_credentials_and_refresh_action);
-    HOST_TEST_RUN(info_page_exposes_the_prototype_demo_device_details);
+    HOST_TEST_RUN(unconfigured_wifi_page_offers_local_provisioning_without_demo_credentials);
+    HOST_TEST_RUN(unconfigured_wifi_short_press_starts_a_local_provisioning_session);
+    HOST_TEST_RUN(physical_short_press_shows_softap_starting_before_credentials_are_ready);
+    HOST_TEST_RUN(softap_start_failure_is_visible_without_exposing_unusable_credentials);
+    HOST_TEST_RUN(provisioning_wifi_page_exposes_session_credentials_and_fixed_setup_url);
+    HOST_TEST_RUN(long_press_cancels_starting_ready_and_failed_provisioning);
+    HOST_TEST_RUN(connected_wifi_page_shows_the_actual_station_ssid_and_ip);
+    HOST_TEST_RUN(wifi_page_refreshes_from_connecting_to_connected_without_input);
+    HOST_TEST_RUN(failed_wifi_page_keeps_the_attempted_ssid_and_offers_reprovisioning);
+    HOST_TEST_RUN(connected_reprovisioning_requires_a_second_confirming_short_press);
+    HOST_TEST_RUN(disconnect_during_reprovision_confirmation_cancels_the_pending_confirmation);
+    HOST_TEST_RUN(failed_wifi_short_press_starts_provisioning_without_connected_confirmation);
+    HOST_TEST_RUN(connecting_wifi_short_press_starts_provisioning_without_connected_confirmation);
+    HOST_TEST_RUN(info_page_uses_real_identity_and_marks_ip_unavailable_without_network);
+    HOST_TEST_RUN(info_page_shows_the_connected_network_ip);
     HOST_TEST_RUN(info_short_press_returns_to_the_selected_settings_item);
     HOST_TEST_RUN(safety_page_exposes_the_warning_and_acknowledgement_action);
     HOST_TEST_RUN(safety_acknowledgement_returns_to_the_selected_settings_item);

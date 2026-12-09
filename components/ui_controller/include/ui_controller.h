@@ -4,6 +4,7 @@
 #include "actions.h"
 #include "i18n.h"
 #include "settings_store.h"
+#include "wifi_manager.h"
 
 #define UI_VIEW_TEXT_CAPACITY 256
 #define UI_SETTINGS_ITEM_COUNT 6
@@ -105,6 +106,7 @@ typedef struct {
     actions_t *actions;
     i18n_t *i18n;
     settings_store_t *settings;
+    wifi_manager_t *wifi;
     ui_screen_t screen;
     int home_slot;
     int settings_index;
@@ -133,11 +135,12 @@ typedef struct {
     uint8_t edit_step_limit;
     i18n_language_t language_draft;
     bool language_save_failed;
+    bool wifi_reprovision_confirmation;
     ui_view_data_t view;
 } ui_controller_t;
 
 void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
-                        settings_store_t *settings);
+                        settings_store_t *settings, wifi_manager_t *wifi);
 void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms);
 void ui_controller_rotate(ui_controller_t *ui, int delta, uint32_t now_ms);
 void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms);

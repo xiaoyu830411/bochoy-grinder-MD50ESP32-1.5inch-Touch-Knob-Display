@@ -5,7 +5,7 @@
 ## 发现
 
 1. BLE 扫描：广播名 `BOCHOY-GW-XXXX`（XXXX = MAC 后 4 位大写 hex）。
-2. 广播的 **Service Data**（16-bit 自定义 UUID，见固件 `gw_ble_adv`）携带：IPv4 地址 4 字节（网络序）+ 端口 2 字节（大端）。未配网/未连 WiFi 时省略该字段。
+2. 不可连接的 `ADV_NONCONN_IND` 广播包含 **Service Data**：16-bit 私有实验 UUID `0xFCB0`，携带 IPv4 地址 4 字节（网络序）+ 端口 2 字节（大端）。未配网/未连 WiFi 时省略该字段。
 3. `GET /api/v1/status` 校验身份：`device == "bochoy-gw"` 且 `protocolVersion == 1`。
 4. 绑定：存扫描框架的设备标识（Android = MAC；iOS = peripheral UUID）+ 当前 IP。IP 可能随 DHCP 变化，失效时重新扫描。
 5. Decaid 等固定主机可用 mDNS：`http://bochoy-gw.local:8080`，或手动配置 IP。
@@ -44,7 +44,7 @@
   "device": "bochoy-gw",
   "name": "BOCHOY-GW-E57C",
   "protocolVersion": 1,
-  "firmware": "0.1.0",
+  "firmware": "0.9",
   "busy": false,
   "activity": null,
   "grinder": {
@@ -87,6 +87,19 @@
 - **503 的唯一条件是 Recipe Run 进行中**（从本机启动到完成/终止，含等待下一步；单步运行也算）。磨豆机忙、外部物理运行、BLE 断连、本机编辑中都**不影响**同步。
 - 同步是一次性拷贝：之后网关与客户端的方案各自独立演化，互不追踪。
 - 客户端应把 503 当作“稍后再试”，可自行退避重推；不要反复无间隔重试。
+- 服务最多 2 个并发短连接，单请求 10 秒超时，JSON 请求体上限 64 KiB（65536 字节）。超限返回 413：`{ "error": "too_large", "maxBytes": 65536 }`。
+
+## 参考推送工具
+
+仓库提供仅使用 Python 标准库的 `tools/push_recipes.py`。输入文件是 UTF-8 JSON 对象，结构同 `PUT /api/v1/recipes` 的 Body：
+
+```sh
+python3 tools/push_recipes.py --host bochoy-gw.local recipes.json
+# 也可使用手动配置的地址：
+python3 tools/push_recipes.py --host 192.168.1.50 recipes.json
+```
+
+工具先请求 `/api/v1/status`，确认 `device == "bochoy-gw"` 且 `protocolVersion == 1`，再执行整组覆盖。HTTP 或网络错误会输出响应并非零退出，**不自动重试**；工具不扫描 BLE，也不提供任何磨豆机控制入口。
 
 ## 非目标（v1）
 

@@ -38,6 +38,19 @@ class UiViewContractTests(unittest.TestCase):
             r"[^;]*LV_TEXT_ALIGN_CENTER",
         )
 
+    def test_subpage_title_and_subtitle_boxes_cover_their_font_line_heights(self):
+        subpage = function(self.source, "build_subpage")
+        self.assertRegex(
+            subpage,
+            r"text\(safe,\s*data->title,\s*0,\s*50,\s*UI_SAFE_SIZE,\s*42,"
+            r"\s*&ui_font_cjk_26_medium",
+        )
+        self.assertRegex(
+            subpage,
+            r"text\(safe,\s*data->subtitle,\s*0,\s*94,\s*UI_SAFE_SIZE,\s*24,"
+            r"\s*&ui_font_cjk_14",
+        )
+
     def test_edit_screen_uses_a_dark_warm_background_and_light_text(self):
         shell = function(self.source, "build_shell")
         self.assertIn("UI_EDIT_BACKGROUND", shell)
@@ -114,6 +127,102 @@ class UiViewContractTests(unittest.TestCase):
             waiting,
             r"text\(safe,\s*data->metric_label,\s*0,\s*150,\s*UI_SAFE_SIZE,"
             r"\s*22,[^;]*LV_TEXT_ALIGN_CENTER",
+        )
+
+    def test_ready_wifi_page_enlarges_labels_and_reduces_values(self):
+        subpage = function(self.source, "build_subpage")
+        wifi = subpage.split("if (data->screen == UI_SCREEN_WIFI)", 1)[1].split(
+            "else if (data->screen == UI_SCREEN_SAFETY)", 1
+        )[0]
+        self.assertIn("data->detail_count == UI_DETAIL_COUNT_MAX", wifi)
+        self.assertIn("label_y[] = {120, 166, 222}", wifi)
+        self.assertIn("value_y[] = {134, 184, 240}", wifi)
+        self.assertIn("value_height[] = {33, 42, 33}", wifi)
+        self.assertRegex(
+            wifi,
+            r"value_fonts\[\]\s*=\s*\{\s*&ui_font_cjk_20,\s*"
+            r"&ui_font_cjk_26_medium,\s*&ui_font_cjk_20,",
+        )
+        self.assertNotIn("&ui_font_cjk_30_medium", wifi)
+        self.assertNotIn("&ui_font_cjk_42_medium", wifi)
+        self.assertRegex(
+            wifi,
+            r"data->detail_labels\[i\],\s*0,\s*label_y\[i\],\s*UI_SAFE_SIZE,\s*"
+            r"30,\s*&ui_font_cjk_18",
+        )
+
+    def test_connected_wifi_details_fit_without_touching_the_divider(self):
+        subpage = function(self.source, "build_subpage")
+        wifi = subpage.split("if (data->screen == UI_SCREEN_WIFI)", 1)[1].split(
+            "else if (data->screen == UI_SCREEN_SAFETY)", 1
+        )[0]
+        self.assertIn("(122 + i * 49)", wifi)
+        self.assertRegex(
+            wifi,
+            r"data->detail_labels\[i\],\s*0,\s*y,\s*UI_SAFE_SIZE,\s*"
+            r"22,\s*&ui_font_cjk_12",
+        )
+        self.assertRegex(
+            wifi,
+            r"data->detail_values\[i\],\s*0,\s*y \+ 22,\s*"
+            r"UI_SAFE_SIZE,\s*25,\s*&ui_font_mono_16",
+        )
+        self.assertRegex(
+            wifi,
+            r"if \(data->detail_count > 0 &&\s*"
+            r"data->detail_count != UI_DETAIL_COUNT_MAX\)\s*\{\s*line\(safe, 224\);",
+        )
+
+    def test_unconfigured_wifi_page_renders_the_three_step_caption(self):
+        subpage = function(self.source, "build_subpage")
+        wifi = subpage.split("if (data->screen == UI_SCREEN_WIFI)", 1)[1].split(
+            "else if (data->screen == UI_SCREEN_SAFETY)", 1
+        )[0]
+        self.assertIn("data->detail_count == 0 && data->caption[0] != '\\0'", wifi)
+        self.assertRegex(
+            wifi,
+            r"text\(safe,\s*data->caption,\s*0,\s*124,\s*UI_SAFE_SIZE,\s*128,"
+            r"\s*&ui_font_cjk_18,[^;]*LV_TEXT_ALIGN_CENTER,\s*true\)",
+        )
+
+    def test_wifi_status_groups_pulse_and_text_in_a_centered_flex_row(self):
+        status = function(self.source, "wifi_status")
+        self.assertIn("lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW)", status)
+        self.assertRegex(
+            status,
+            r"lv_obj_set_flex_align\(row,\s*LV_FLEX_ALIGN_CENTER,\s*"
+            r"LV_FLEX_ALIGN_CENTER,\s*LV_FLEX_ALIGN_CENTER\)",
+        )
+        self.assertIn("container(row, 0, 0, 6, 6)", status)
+        self.assertIn("lv_label_create(row)", status)
+        self.assertIn("ready ? 278 : 228", status)
+
+    def test_reprovision_confirmation_is_double_size_and_centered_in_content_area(self):
+        status = function(self.source, "wifi_status")
+        self.assertIn("data->detail_count == 0", status)
+        self.assertIn("data->caption[0] == '\\0'", status)
+        self.assertIn("data->action[0] != '\\0'", status)
+        self.assertIn("confirmation ? 164 : (ready ? 278 : 228)", status)
+        self.assertIn("confirmation ? 48 : 24", status)
+        self.assertRegex(
+            status,
+            r"confirmation\s*\?\s*&ui_font_cjk_30_medium\s*:\s*&ui_font_cjk_14",
+        )
+
+    def test_wifi_status_and_pulse_use_the_model_tone(self):
+        status = function(self.source, "wifi_status")
+        self.assertNotIn("color(0x3b82f6)", status)
+        self.assertEqual(2, status.count("tone(data->tone)"))
+
+    def test_wifi_page_omits_the_status_pulse_when_status_is_empty(self):
+        subpage = function(self.source, "build_subpage")
+        wifi = subpage.split("if (data->screen == UI_SCREEN_WIFI)", 1)[1].split(
+            "else if (data->screen == UI_SCREEN_SAFETY)", 1
+        )[0]
+        self.assertRegex(
+            wifi,
+            r"if \(data->status\[0\] != '\\0'\)\s*\{\s*"
+            r"wifi_status\(view, safe, data, ready\);",
         )
 
     def test_completion_check_icon_uses_the_page_tone(self):

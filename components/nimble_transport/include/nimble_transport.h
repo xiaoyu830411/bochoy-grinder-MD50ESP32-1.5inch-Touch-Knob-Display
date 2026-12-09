@@ -2,6 +2,7 @@
 #define NIMBLE_TRANSPORT_H
 
 #include "crystal_device.h"
+#include "gateway_discovery.h"
 #include "grinder_session.h"
 
 #include "freertos/FreeRTOS.h"
@@ -49,6 +50,11 @@ typedef struct {
     crystal_device_t *device;
     uint8_t own_address_type;
     bool ready;
+    uint8_t discovery_payload[GATEWAY_DISCOVERY_PAYLOAD_CAPACITY];
+    size_t discovery_payload_length;
+    bool discovery_pending;
+    bool discovery_active;
+    uint32_t discovery_retry_at;
     bool scan_requested;
     bool scanning;
     bool connect_pending;
@@ -76,6 +82,9 @@ void nimble_transport_bind(nimble_transport_t *transport,
                            grinder_session_t *session,
                            crystal_device_t *device);
 grinder_transport_t nimble_transport_interface(nimble_transport_t *transport);
+void nimble_transport_set_discovery(nimble_transport_t *transport,
+                                    const char *name, const char *ip,
+                                    uint32_t now_ms);
 void nimble_transport_process(nimble_transport_t *transport, uint32_t now_ms);
 
 #endif

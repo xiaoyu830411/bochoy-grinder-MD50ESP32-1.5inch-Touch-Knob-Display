@@ -24,6 +24,14 @@ _Avoid_: The device, the UI, front panel
 The grinder App or Decaid, when it sends recipes to the Gateway over HTTP. It may read the Gateway's status; it never controls the Grinder through it.
 _Avoid_: User, browser, hub
 
+**Provisioning Session**:
+A user-initiated period for supplying Wi-Fi credentials to the Gateway from its Local Panel and a phone. Existing credentials are replaced only after the new connection succeeds; the session ends on success, cancellation, or timeout. It never grants control of the Grinder.
+_Avoid_: Pairing (reserved for selecting the Paired Grinder), remote control
+
+**Gateway Discovery**:
+How a Network Client finds a Gateway and its current HTTP address. Discovery is independent of Grinder pairing and never changes Grinder state.
+_Avoid_: Pairing, bonding, control
+
 Grinder-side vocabulary — System State, Current Grind Setting, Target Grind Setting, Motor Setting, Feed Setting, Apply Operation, Link Loss — carries the meaning defined in the CRYSTAL BLE protocol snapshot (`../bochoy-grinder-emulator/docs/PROTOCOL.md`). Simulator-only terms from the emulator's `CONTEXT.md` (Scenario, Fault Injection, Device Power, Test Override, …) are not used here.
 
 **Parameter Adjustment**:

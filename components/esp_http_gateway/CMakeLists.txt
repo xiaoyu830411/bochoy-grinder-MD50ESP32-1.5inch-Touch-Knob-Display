@@ -1,0 +1,1 @@
+idf_component_register(SRCS "esp_http_gateway.c" INCLUDE_DIRS "include" REQUIRES esp_wifi_gateway display_dma captive_dns http_controller provisioning_controller i18n esp_http_server esp_timer json heap log freertos)

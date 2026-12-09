@@ -331,6 +331,8 @@ static void operation_completion_is_published_even_when_snapshot_is_unchanged(vo
     session.phase = GRINDER_SESSION_CONNECTED;
     session.snapshot.connected = true;
     session.snapshot.activity = GRINDER_ACTIVITY_IDLE;
+    session.snapshot.sys_state_valid = true;
+    session.snapshot.sys_state = 0;
     crystal_device_tick(&device, 0);
     grinder_device_event_t event;
     while (grinder_device_poll_event(&device.device, &event)) {

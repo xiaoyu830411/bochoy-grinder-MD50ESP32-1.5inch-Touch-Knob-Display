@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,31 @@ class FontGeneratorTests(unittest.TestCase):
         for name in generate_fonts.FONT_SIZES:
             with self.subTest(font=name):
                 self.assertIn('"fonts/%s.c"' % name, source)
+
+    def test_generated_cjk_fonts_cover_the_current_language_packs(self):
+        language_source = "".join((PROJECT / path).read_text(encoding="utf-8")
+                                  for path in (
+            "components/i18n/lang/zh.txt",
+            "components/i18n/lang/en.txt",
+        ))
+        required = {ord(character) for character in language_source}
+        for name in generate_fonts.FONT_SIZES:
+            if not name.startswith("ui_font_cjk_"):
+                continue
+            with self.subTest(font=name):
+                source = (PROJECT / "components/ui_view/fonts" /
+                          (name + ".c")).read_text(encoding="utf-8")
+                actual = {int(value, 16) for value in
+                          re.findall(r"\.codepoint = 0x([0-9a-f]+)", source)}
+                missing = required - actual
+                self.assertFalse(
+                    missing,
+                    "%s misses %s" % (
+                        name,
+                        " ".join("U+%04X(%s)" % (codepoint, chr(codepoint))
+                                 for codepoint in sorted(missing)),
+                    ),
+                )
 
     def test_emit_font_sorts_glyphs_by_unicode_codepoint(self):
         glyphs = [

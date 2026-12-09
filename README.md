@@ -4,7 +4,7 @@
 
 VIEWE UEDX46460015-MD50ET 旋钮屏上的本地磨豆机控制器。当前仓库包含可烧录的 ESP-IDF 固件、默认真实 NimBLE BLE 后端、可选演示后端、纯 C 行为与协议模块，以及 macOS 主机测试。
 
-> **当前边界：**正常固件默认使用真实 NimBLE Central，已实现扫描、人工配对、状态订阅/读取及本机参数同步、智能启动和停止；尚未完成模拟器联合验收，真实磨豆机控制**未经真机验证**。HTTP、Wi-Fi 配网和 OTA 尚未实现。只有显式设置 `CONFIG_APP_USE_DEMO_DEVICE=y` 时才使用 `demo_device`。
+> **当前边界：**正常固件默认使用真实 NimBLE Central，已实现扫描、人工配对、状态订阅/读取及本机参数同步、智能启动和停止。M2 已于 2026-12-08 通过模拟器联合验收；真实磨豆机控制**未经真机验证**。本轮 Wi-Fi 配网、HTTP、mDNS 与 BLE 发现广播已实现。**2026-12-09 已完成一次实板配网**、SoftAP 关闭、只读 LAN HTTP 和 mDNS 检查；**其余实板网络验收仍未完成**。OTA 尚未实现。只有显式设置 `CONFIG_APP_USE_DEMO_DEVICE=y` 时才使用 `demo_device`。
 
 ## 当前功能
 
@@ -18,6 +18,9 @@ VIEWE UEDX46460015-MD50ET 旋钮屏上的本地磨豆机控制器。当前仓库
 - 旋钮、短按、2 秒长按及触摸手势；底部 action 触摸等效短按，运行页触摸不会停止。
 - 运行时中英文语言包，默认中文，语言选择写入 NVS。
 - 固定长度数组和整组 NVS 持久化，不使用运行时方案链表。
+- 本机开启 WPA2 SoftAP 配网，每次会话使用屏幕显示的随机 8 位数字密码；支持 captive portal 和网页扫描选择 2.4 GHz 网络。
+- 局域网 HTTP 仅提供方案整组同步和只读状态；mDNS 为 `bochoy-gw.local:8080`。
+- `BOCHOY-GW-XXXX` 不可连接 BLE 广播携带可选 IP/端口 Service Data，不开放网关 GATT 控制。
 
 ## 硬件要求与修改入口
 
@@ -37,7 +40,11 @@ VIEWE UEDX46460015-MD50ET 旋钮屏上的本地磨豆机控制器。当前仓库
 | `components/grinder_device/` | 设备能力接口与快照，不包含具体 BLE 传输 |
 | `components/grinder_session/` | 配对、连接初始化、重连及串行控制状态机，纯 C 可测试 |
 | `components/crystal_device/` | 把真实 Session 包装成协议无关的设备能力 |
-| `components/nimble_transport/` | NimBLE Central 扫描、GATT、事件队列与受控业务写 |
+| `components/nimble_transport/` | NimBLE Central 扫描、GATT、事件队列、受控业务写及不可连接发现广播 |
+| `components/wifi_manager/`、`components/esp_wifi_gateway/` | 凭据事务、SoftAP/STA 状态与 ESP-IDF Wi-Fi 适配 |
+| `components/http_controller/`、`components/esp_http_gateway/` | 只读/方案同步 API、配网 JSON、扫描网页与 HTTP 服务生命周期 |
+| `components/captive_dns/` | 配网会话内的有边界 DNS 应答与协作式服务生命周期 |
+| `components/gateway_discovery/`、`components/esp_mdns_gateway/` | 29 字节发现负载编码与 `bochoy-gw.local` 服务 |
 | `components/demo_device/` | 显式演示配置使用的后端及模拟时序 |
 | `components/crystal_proto/` | CRYSTAL 协议纯 C 编解码 |
 | `components/recipe_store/`、`components/settings_store/` | 方案与设置的版本化存储逻辑 |
@@ -56,7 +63,7 @@ VIEWE UEDX46460015-MD50ET 旋钮屏上的本地磨豆机控制器。当前仓库
 1. 严格执行 TDD 红绿循环：先写一个会失败的断言测试，运行并亲眼看到断言失败；编译失败不算红。随后只写刚好通过的最小实现，再重构。禁止先实现后补测试，每次只验证一个行为。
 2. 保持行为、设备能力和 CRYSTAL 协议分离。协议编解码、状态机和 UI 模型使用不依赖 ESP-IDF 的纯 C，并在 macOS 主机测试；LVGL View 只绑定 ViewData。
 3. 网络永远不能启动、停止或写磨豆机参数。启动只写 BOOT_SIGN=3，停止只写 BOOT_SIGN=4，不称“紧急停止”。未知 SYS_STATE 不得当作空闲。同步是无条件整组覆盖，Recipe Run 进行中必须返回 503。
-4. 正常固件默认使用真实 BLE；`demo_device` 只能由显式 `CONFIG_APP_USE_DEMO_DEVICE=y` 启用，不得把模拟快照描述为真实 BLE。模拟器和真实磨豆机验收尚未完成。被其他 central 占用时提示断开，不自动抢连；GATT 写成功不等于机械完成。
+4. 正常固件默认使用真实 BLE；`demo_device` 只能由显式 `CONFIG_APP_USE_DEMO_DEVICE=y` 启用，不得把模拟快照描述为真实 BLE。M2 模拟器联合验收已完成，但真实磨豆机控制尚未验证；M3 已完成一次实板配网、只读 HTTP/mDNS、100 请求时延检查和四项 Wi-Fi 布局实板验收，其余网络与视觉验收未完成。被其他 central 占用时提示断开，不自动抢连；GATT 写成功不等于机械完成。
 5. 所有界面文字使用 i18n key，中英文 key 集合保持一致；用户方案名原样显示。新增文案后重新生成并验证字库。
 6. 不引入未经讨论的第三方依赖；不自行 commit、push；不擦除 NVS、不烧录、不整片回滚、不操作已有模拟器进程，除非用户明确授权该具体操作。
 7. 修改前先说明涉及的模块、测试和验收方式。报告实际执行的命令与真实输出；未执行的测试或真机项目不得写成通过。需求或安全边界不清时先提问。
@@ -83,6 +90,28 @@ idf.py build
 `managed_components/`、`sdkconfig` 和构建目录由工具生成，不纳入版本控制。不要直接修改 `managed_components/` 中的代码；升级或更换 BSP 应通过 `main/idf_component.yml` 和项目自有适配代码完成。
 
 只有重新生成字库才需要 Python Pillow。字体源文件、版权及 SIL OFL 1.1 许可证位于 `tools/font_generator/assets/`，生成的 LVGL 字库位于 `components/ui_view/fonts/`。
+
+## 配网与方案推送
+
+在本机设置中主动打开配网，按屏幕显示的 SoftAP 名称和本次随机 8 位数字密码连接。手机可能弹出配网页；若未弹出，手动打开 `http://192.168.8.1`。网页自动扫描一次并可重新扫描，选择同名信号最强的 2.4 GHz 网络；也可手动输入隐藏网络。企业认证和 WEP 不支持，开放网络可留空密码。
+
+配网提交后热点保持开启，密码错误或连接失败时可继续重试；只有候选网络取得 IP 后才保存新凭据，失败不会覆盖旧凭据。成功、取消或 10 分钟无操作后关闭 SoftAP、DHCP、DNS 和配网 HTTP，随后正常 LAN API 才可用。已联网时重新配网需要本机确认。
+
+`recipes.json` 使用 `docs/api.md` 的整组格式，例如：
+
+```json
+{"recipes":[{"name":"示例","steps":[{"grindSetting":420,"motorValue":260,"feedValue":8}]}]}
+```
+
+在可信局域网中运行标准库参考工具：
+
+```sh
+python3 tools/push_recipes.py --host bochoy-gw.local recipes.json
+# 或指定当前 IP
+python3 tools/push_recipes.py --host 192.168.1.50 recipes.json
+```
+
+工具先校验状态接口身份，再覆盖持久方案组；HTTP 错误会非零退出，不自动重试，不扫描 BLE。网络接口没有启动、停止或磨豆机参数写入能力。
 
 ## 烧录前备份
 
@@ -113,4 +142,4 @@ idf.py -p "$PORT" flash
 
 ## 验证边界
 
-主机测试通过不等于真实磨豆机验证。当前协议、Session、Actions、存储、真实后端集成和 UI 逻辑由主机测试覆盖；显示与字体已按真机 review 结果迭代。模拟器联合验收尚未执行；多 central 占用、断链退避和真实机械启停**未经真机验证**，不得标记为已验收。HTTP 联机尚未实现。
+主机测试和固件构建通过不等于实板或真实磨豆机验证。M2 已于 2026-12-08 完成模拟器的绑定、两次参数同步、连续 200 秒和人为断开后自动重连验收；这些结果不属于本轮新增网络功能。2026-12-09 已完成一次实板配网，日志确认 SoftAP 启动、手机取得 DHCP 地址、STA 取得 IP 后保存凭据、关闭 SoftAP 并启动 LAN HTTP/mDNS。通过 LAN 地址和 `bochoy-gw.local:8080` 的只读状态请求均返回 HTTP 200；100 次只读状态请求 100/100 成功，p95 = 288.258 ms，达到本项 p95 < 500 ms 目标，单次最大 1224.789 ms。2026-12-09 用户已实板验收通过四项 Wi-Fi 布局：已连接状态居中（含等待手机连接）、重新配网确认提示放大并居中、热点信息标签与内容字号调整、首次配网引导末行遮挡修复。网页扫描/选择交互、 captive 自动弹窗、失败重试、取消/超时、STA 重连、实际方案推送、广播内容及 30 分钟联合运行尚未完成，**其余实板网络验收仍未完成**。多 central 占用和真实机械启停仍**未经真机验证**，不得标记为已验收。

@@ -41,7 +41,7 @@ static bool runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage
         return false;
     }
     ui_controller_init(&runtime->ui, &runtime->actions, &runtime->i18n,
-                       &runtime->settings);
+                       &runtime->settings, &runtime->wifi);
     return true;
 }
 
@@ -63,8 +63,22 @@ bool app_runtime_init_crystal(app_runtime_t *runtime,
                         chinese_pack, english_pack);
 }
 
+bool app_runtime_init_network(app_runtime_t *runtime,
+                              const recipe_storage_t *storage,
+                              const app_network_config_t *config)
+{
+    if (wifi_manager_init(&runtime->wifi, storage, config->gateway_name,
+                          config->random, config->random_context) !=
+        WIFI_MANAGER_OK) {
+        return false;
+    }
+    wifi_manager_start(&runtime->wifi);
+    return true;
+}
+
 void app_runtime_tick(app_runtime_t *runtime, uint32_t now_ms)
 {
+    wifi_manager_tick(&runtime->wifi, now_ms);
     if (runtime->uses_crystal) {
         crystal_device_tick(&runtime->crystal, now_ms);
     } else {

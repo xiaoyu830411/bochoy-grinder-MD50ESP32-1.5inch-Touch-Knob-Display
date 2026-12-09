@@ -1,5 +1,6 @@
 dependencies:
   idf: ">=5.5"
+  espressif/mdns: "1.15.1"
   viewesmart/bsp_knob_15_md50et: "^1.0.2"
   lvgl/lvgl:
     version: "^8.3.11"

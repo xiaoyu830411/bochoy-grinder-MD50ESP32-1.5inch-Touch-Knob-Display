@@ -6,7 +6,7 @@
 
 - BLE-A/B 的真实 NimBLE Central、配对 Session、参数同步、智能启动和停止已实现，并有纯 C 主机测试和 ESP-IDF 构建覆盖。
 - 正常固件默认真实 BLE；`demo_device` 只在显式 `CONFIG_APP_USE_DEMO_DEVICE=y` 时使用。
-- 模拟器联合验收已通过（2026-12-08）：绑定、两轮参数同步、连续 200 秒无周期断连及人为断开后的自动重连均符合预期；真实磨豆机控制未经真机验证。Wi-Fi、HTTP 和 OTA 尚未实现，不在当前 BLE 验收范围内。
+- 模拟器联合验收已通过（2026-12-08）：绑定、两轮参数同步、连续 200 秒无周期断连及人为断开后的自动重连均符合预期；真实磨豆机控制未经真机验证。M3 的 Wi-Fi、HTTP、mDNS、发现广播与参考推送工具已实现，并有主机契约测试和 ESP-IDF 构建覆盖；本轮实板网络验收尚未执行，OTA 尚未实现。
 
 ## 架构（ADR 0003：依赖只向下；每种入口各有 Controller）
 
@@ -26,7 +26,8 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
                   fake_device.c / demo_device.c（测试接缝与显式演示后端）
 
 存储：recipe_store（NVS：20 持久 + 1 自由 + 选中项 + 凭据/绑定）
-网络：gw_net（WiFi + SoftAP 配网 + mDNS）/ gw_ble_adv（广播 + Service Data IP）
+网络：esp_wifi_gateway + esp_http_gateway + esp_mdns_gateway
+发现：gateway_discovery + nimble_transport（不可连接 legacy 广播 + Service Data IP）
 ```
 
 ## 模块与 TDD 顺序
@@ -40,7 +41,7 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
 | 5 | `crystal_device` + `grinder_session` + `nimble_transport` | CRYSTAL 能力适配、人工配对、串行参数写与启停、状态映射、NimBLE Central 传输、退避重连 | 编解码、状态机、写序和 runtime 集成主机测试；NimBLE 链路与占用行为用模拟器验收 |
 | 6 | `i18n` | key=value 语言包加载（zh/en）、RAM 查表、缺 key 回退、`{n}` 占位替换、字库生成脚本 | 解析（注释/空行/坏行/转义）、回退链、占位替换、key 一致性校验 |
 | 7 | `http_controller` | 路由、JSON 解析、结果→状态码/错误体（`status` / `recipes` / `recipes/temporary`） | 契约测试（fake Actions）：schema、503/400、覆盖语义、steps 1–5 |
-| 8 | `gw_net` + `gw_ble_adv` | SoftAP 配网（小页面）、mDNS、IP 变化更新广播 | 联调验证 |
+| 8 | `esp_wifi_gateway` + `esp_http_gateway` + `esp_mdns_gateway` + `gateway_discovery` | SoftAP 配网（小页面）、HTTP、mDNS、IP 变化更新不可连接广播 | Controller/编码器主机测试、目标契约检查；实板联调验收 |
 | 9 | `ui_controller` + LVGL View | 手势→Action、状态→视图模型；主页（颜色环）、编辑页（增删步骤 ≤5）、播放页、设置页（语言切换）；View 纯绘制 | Controller 主机测试（fake Actions）；View 真机手动验收 |
 | 10 | OTA | `esp_https_ota` 或 HTTP 上传 | v1 末尾 |
 
@@ -56,6 +57,7 @@ LVGL View（纯绘制零逻辑）                HTTP 请求/响应
 - `stop-on-session-end.json` / 手动断开：断连提示、退避重连、重连后不自动写。
 - `power off`：断连 UI；关机时 HTTP 同步仍可收。
 - 503 规则：播放中推送被拒；非播放中（含磨豆机忙碌、断连、编辑中）推送成功。
+- M3 网络：SoftAP 配网入口为 `http://192.168.8.1`；HTTP schema、覆盖、400/413/503、错误凭据保留和 STA 重连必须实测。BLE 已连接且广播开启时执行 100 次状态请求，目标 p95 < 500 ms，并完成 30 分钟 Wi-Fi + BLE + 广播联合运行；未执行不得写成通过。
 
 ## 里程碑
 

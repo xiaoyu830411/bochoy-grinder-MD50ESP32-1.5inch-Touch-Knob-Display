@@ -489,6 +489,70 @@ static int transport_write(void *context,
     return result;
 }
 
+void nimble_transport_set_discovery(nimble_transport_t *transport,
+                                    const char *name, const char *ip,
+                                    uint32_t now_ms)
+{
+    uint8_t next[GATEWAY_DISCOVERY_PAYLOAD_CAPACITY];
+    size_t next_length = 0;
+    if (!gateway_discovery_encode(name, ip, GATEWAY_DISCOVERY_API_PORT,
+                                  next, &next_length)) {
+        return;
+    }
+    if (transport->discovery_payload_length == next_length &&
+        memcmp(transport->discovery_payload, next, next_length) == 0) {
+        return;
+    }
+    memcpy(transport->discovery_payload, next, next_length);
+    transport->discovery_payload_length = next_length;
+    transport->discovery_pending = true;
+    transport->discovery_retry_at = now_ms;
+}
+
+static void update_discovery(nimble_transport_t *transport, uint32_t now_ms)
+{
+    if (!transport->ready || !transport->discovery_pending ||
+        transport->discovery_payload_length == 0 ||
+        (transport->discovery_retry_at != 0 &&
+         (int32_t)(now_ms - transport->discovery_retry_at) < 0)) {
+        return;
+    }
+    if (transport->discovery_active) {
+        const int result = ble_gap_adv_stop();
+        if (result != 0 && result != BLE_HS_EALREADY) {
+            transport->discovery_retry_at = now_ms + 1000;
+            ESP_LOGW(tag, "Discovery advertising stop failed: %d", result);
+        } else {
+            transport->discovery_active = false;
+        }
+        return;
+    }
+
+    int result = ble_gap_adv_set_data(
+        transport->discovery_payload, (int)transport->discovery_payload_length);
+    if (result != 0) {
+        transport->discovery_retry_at = now_ms + 1000;
+        ESP_LOGW(tag, "Discovery advertising data failed: %d", result);
+        return;
+    }
+    const struct ble_gap_adv_params parameters = {
+        .conn_mode = BLE_GAP_CONN_MODE_NON,
+        .disc_mode = BLE_GAP_DISC_MODE_NON,
+        .itvl_min = 1600,
+        .itvl_max = 1600,
+    };
+    result = ble_gap_adv_start(transport->own_address_type, NULL, BLE_HS_FOREVER,
+                               &parameters, NULL, NULL);
+    if (result != 0) {
+        transport->discovery_retry_at = now_ms + 1000;
+        ESP_LOGW(tag, "Discovery advertising start failed: %d", result);
+        return;
+    }
+    transport->discovery_active = true;
+    transport->discovery_pending = false;
+    transport->discovery_retry_at = 0;
+}
+
 static nimble_transport_t *sync_transport;
 
 static void transport_sync(void)
@@ -501,6 +565,8 @@ static void transport_sync(void)
         return;
     }
     transport->ready = true;
+    transport->discovery_pending = true;
+    transport->discovery_retry_at = 0;
     if (transport->connect_pending) {
         transport->connect_pending = false;
         (void)transport_connect(transport, transport->requested_address.val,
@@ -515,6 +581,9 @@ static void transport_reset(int reason)
     (void)reason;
     if (sync_transport != NULL) {
         sync_transport->ready = false;
+        sync_transport->discovery_active = false;
+        sync_transport->discovery_pending = true;
+        sync_transport->discovery_retry_at = 0;
         sync_transport->connection_handle = BLE_HS_CONN_HANDLE_NONE;
         sync_transport->connecting = false;
         sync_transport->scanning = false;
@@ -630,4 +699,5 @@ void nimble_transport_process(nimble_transport_t *transport, uint32_t now_ms)
             break;
         }
     }
+    update_discovery(transport, now_ms);
 }

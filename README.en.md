@@ -4,7 +4,7 @@
 
 A local grinder controller for the VIEWE UEDX46460015-MD50ET knob display. This repository contains flashable ESP-IDF firmware, a real NimBLE BLE backend by default, an optional demonstration backend, portable C behavior and protocol modules, and macOS host tests.
 
-> **Current boundary:** normal firmware uses a real NimBLE Central and implements scanning, manual pairing, state subscription/reads, and local parameter synchronization, smart start, and stop. Joint simulator acceptance remains pending, and real-grinder control has **not been verified on a real grinder**. HTTP, Wi-Fi provisioning, and OTA are not implemented. `demo_device` is used only with an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`.
+> **Current boundary:** normal firmware uses a real NimBLE Central and implements scanning, manual pairing, state subscription/reads, local parameter synchronization, smart start, and stop. M2 joint simulator acceptance passed on 2026-12-08; real-grinder control has **not been verified on a real grinder**. Wi-Fi provisioning, HTTP, mDNS, and BLE discovery advertising are implemented. **One on-device provisioning transaction completed on 2026-12-09**, followed by SoftAP shutdown and read-only LAN HTTP and mDNS checks. **The remaining on-device network acceptance has not run**. OTA is not implemented. `demo_device` is used only with an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`.
 
 ## Current features
 
@@ -18,6 +18,9 @@ A local grinder controller for the VIEWE UEDX46460015-MD50ET knob display. This 
 - Rotary input, short press, two-second long press, and touch gestures. The bottom action is equivalent to a short press; touching the running page does not stop it.
 - Runtime Simplified Chinese and English packs, defaulting to Chinese, with the selection stored in NVS.
 - Fixed-size arrays and whole-group NVS persistence rather than runtime recipe linked lists.
+- Locally initiated WPA2 SoftAP provisioning with a per-session random eight-digit password shown only on the local display; captive portal and 2.4 GHz network selection are included.
+- LAN HTTP provides only whole-group recipe synchronization and read-only status; mDNS uses `bochoy-gw.local:8080`.
+- Non-connectable `BOCHOY-GW-XXXX` BLE advertising carries optional IP/port Service Data and exposes no gateway GATT control.
 
 ## Hardware requirements and adaptation
 
@@ -37,7 +40,11 @@ For exact parts, pins, display constraints, partitions, and a hardware-change-to
 | `components/grinder_device/` | Device capabilities and snapshots without a specific BLE transport |
 | `components/grinder_session/` | Pairing, connection initialization, reconnection, and serial control state machine in testable C |
 | `components/crystal_device/` | Adapts the real session to the protocol-neutral device interface |
-| `components/nimble_transport/` | NimBLE Central scanning, GATT, event queue, and restricted control writes |
+| `components/nimble_transport/` | NimBLE Central scanning, GATT, event queue, restricted control writes, and non-connectable discovery advertising |
+| `components/wifi_manager/`, `components/esp_wifi_gateway/` | Credential transaction, SoftAP/STA state, and ESP-IDF Wi-Fi adaptation |
+| `components/http_controller/`, `components/esp_http_gateway/` | Read-only/recipe-sync API, provisioning JSON, network-selection page, and HTTP server lifecycle |
+| `components/captive_dns/` | Bounded DNS replies and cooperative service lifecycle during provisioning |
+| `components/gateway_discovery/`, `components/esp_mdns_gateway/` | 29-byte discovery payload encoding and the `bochoy-gw.local` service |
 | `components/demo_device/` | Backend and simulated timing for the explicit demonstration configuration |
 | `components/crystal_proto/` | Portable C CRYSTAL protocol codec |
 | `components/recipe_store/`, `components/settings_store/` | Versioned recipe and settings storage logic |
@@ -56,7 +63,7 @@ You are assisting development of the Bochoy Grinder MD50ET local controller. Bef
 1. Follow strict TDD red-green cycles. Write a failing assertion test first, run it, and observe the assertion failure. A compilation failure is not red. Add only the minimal implementation that passes, then refactor. Never add implementation before its test; verify one behavior at a time.
 2. Keep behavior, device capabilities, and the CRYSTAL protocol separate. Protocol codecs, state machines, and UI models must remain ESP-IDF-independent C with macOS host tests. LVGL views only bind ViewData.
 3. The network must never start, stop, or write grinder parameters. Start writes only BOOT_SIGN=3 and stop writes only BOOT_SIGN=4; never call this an emergency stop. Unknown SYS_STATE values must not be treated as idle. Synchronization is an unconditional whole-group replacement and returns 503 during a Recipe Run.
-4. Normal firmware uses real BLE by default. `demo_device` may only be enabled through an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`; never describe simulated snapshots as real BLE. Simulator and real-grinder acceptance remain pending. When another central occupies the grinder, ask for disconnection rather than forcing a connection. A successful GATT write does not prove mechanical completion.
+4. Normal firmware uses real BLE by default. `demo_device` may only be enabled through an explicit `CONFIG_APP_USE_DEMO_DEVICE=y`; never describe simulated snapshots as real BLE. M2 simulator acceptance passed, but real-grinder control remains unverified; M3 has completed one on-device provisioning transaction, read-only HTTP/mDNS checks, a 100-request latency measurement, and four accepted Wi-Fi layout fixes, with the remaining network and visual acceptance still pending. When another central occupies the grinder, ask for disconnection rather than forcing a connection. A successful GATT write does not prove mechanical completion.
 5. Every visible UI string uses an i18n key, and Chinese and English key sets must match. Preserve user recipe names unchanged. Regenerate and validate fonts after adding text.
 6. Do not introduce undiscussed third-party dependencies. Do not commit or push on your own. Do not erase NVS, flash firmware, restore a whole flash image, or operate an existing emulator process without explicit authorization for that exact operation.
 7. Before editing, identify the affected modules, tests, and acceptance steps. Report the commands actually run and their real output. Never mark an unexecuted test or on-device check as passed. Ask first when requirements or safety boundaries are unclear.
@@ -83,6 +90,28 @@ The default is `CONFIG_APP_USE_DEMO_DEVICE=n`, selecting real BLE. Enable that o
 `managed_components/`, `sdkconfig`, and build directories are generated and excluded from version control. Do not edit code under `managed_components/`; change the BSP through `main/idf_component.yml` and project-owned adaptation code.
 
 Python Pillow is needed only when regenerating fonts. Font sources, copyright notices, and SIL OFL 1.1 licenses are in `tools/font_generator/assets/`; generated LVGL fonts are in `components/ui_view/fonts/`.
+
+## Provisioning and recipe push
+
+Start provisioning locally in Settings and join the SoftAP using the name and per-session random eight-digit password shown on the display. A phone may open the setup page automatically; otherwise, manually open `http://192.168.8.1`. The page scans once on open and offers a rescan action. It merges duplicate SSIDs using the strongest 2.4 GHz signal, still accepts hidden network names manually, marks enterprise/WEP networks unsupported, and permits an empty password for open networks.
+
+The SoftAP remains available after submission and after a wrong password or failed connection so the user can retry. New credentials are saved only after the candidate obtains an IP address; failures preserve the previous credentials. Success, cancellation, or ten minutes of inactivity closes SoftAP, DHCP, DNS, and the provisioning HTTP service; the normal LAN API is available only afterward. Reprovisioning while connected requires local confirmation.
+
+Use the whole-group format from `docs/api.md` in `recipes.json`, for example:
+
+```json
+{"recipes":[{"name":"Example","steps":[{"grindSetting":420,"motorValue":260,"feedValue":8}]}]}
+```
+
+Run the standard-library reference tool on a trusted LAN:
+
+```sh
+python3 tools/push_recipes.py --host bochoy-gw.local recipes.json
+# Or specify the current IP
+python3 tools/push_recipes.py --host 192.168.1.50 recipes.json
+```
+
+The tool validates the status endpoint identity before replacing the persistent group. HTTP errors produce a nonzero exit without automatic retries, and the tool never scans BLE. The network interface cannot start, stop, or write parameters to the grinder.
 
 ## Back up before flashing
 
@@ -113,4 +142,4 @@ This writes the bootloader, application, and partition table and **does not inte
 
 ## Verification boundary
 
-Passing host tests is not real-grinder verification. Protocol, Session, Actions, storage, real-backend integration, and UI logic are covered by host tests; display and fonts have been iterated through on-device review. Joint simulator acceptance has not run. Multi-central occupation, link-loss backoff, and mechanical start/stop have **not been verified on a real grinder** and must not be described as accepted. HTTP integration is not implemented.
+Passing host tests and firmware builds is not on-device or real-grinder verification. M2 simulator acceptance passed on 2026-12-08 for pairing, two parameter synchronizations, a continuous 200-second run, and automatic reconnection after deliberate disconnection; those results do not cover the new network functions. One on-device provisioning transaction completed on 2026-12-09: logs confirm SoftAP startup, a phone receiving a DHCP address, credentials being saved after the STA obtained an IP, SoftAP shutdown, and LAN HTTP/mDNS startup. Read-only status requests through both the LAN address and `bochoy-gw.local:8080` returned HTTP 200. All 100 read-only status requests succeeded, with p95 = 288.258 ms meeting the p95 < 500 ms target and a maximum of 1224.789 ms. On 2026-12-09, the user accepted four Wi-Fi layout fixes on device: centered connected/waiting status, enlarged and centered reprovisioning confirmation, revised hotspot label/value typography, and removal of the initial-guide last-line clipping. Web scanning/selection interaction, captive auto-popup behavior, failed-connection retries, cancellation/timeout, STA reconnection, an actual recipe push, advertising content, and the 30-minute joint run remain incomplete. **The remaining on-device network acceptance has not run**. Multi-central occupation and mechanical start/stop have **not been verified on a real grinder** and must not be described as accepted.

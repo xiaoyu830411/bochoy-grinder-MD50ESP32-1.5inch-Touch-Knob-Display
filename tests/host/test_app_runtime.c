@@ -147,6 +147,83 @@ static void runtime_tick_advances_device_actions_and_view_in_order(void)
     HOST_TEST_ASSERT_EQ_INT(UI_TONE_AMBER, app_runtime_view_data(&runtime)->tone);
 }
 
+static uint32_t runtime_sequential_random(void *context)
+{
+    uint32_t *next = context;
+    return (*next)++;
+}
+
+static void runtime_network_init_restores_saved_sta_and_injected_gateway_identity(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    uint32_t random_value = 0;
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    wifi_credentials_store_t credentials;
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_init(&credentials, &storage));
+    const wifi_credentials_t saved = {
+        .ssid = "HomeWiFi",
+        .password = "home-password",
+    };
+    HOST_TEST_ASSERT_EQ_INT(WIFI_CREDENTIALS_OK,
+                            wifi_credentials_store_save(&credentials, &saved));
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    HOST_TEST_ASSERT_TRUE(app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n"));
+    const app_network_config_t network = {
+        .gateway_name = "BOCHOY-GW-A1B2",
+        .random = runtime_sequential_random,
+        .random_context = &random_value,
+    };
+
+    HOST_TEST_ASSERT_TRUE(app_runtime_init_network(&runtime, &storage, &network));
+    HOST_TEST_ASSERT_EQ_INT(WIFI_STATE_CONNECTING, runtime.wifi.state);
+    HOST_TEST_ASSERT_STREQ("HomeWiFi", runtime.wifi.ssid);
+    HOST_TEST_ASSERT_STREQ("BOCHOY-GW-A1B2", runtime.wifi.ap_name);
+    HOST_TEST_ASSERT_TRUE(runtime.ui.wifi == &runtime.wifi);
+}
+
+static void runtime_tick_expires_the_provisioning_session(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    uint32_t random_value = 0;
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    HOST_TEST_ASSERT_TRUE(app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n"));
+    const app_network_config_t network = {
+        .gateway_name = "BOCHOY-GW-A1B2",
+        .random = runtime_sequential_random,
+        .random_context = &random_value,
+    };
+    HOST_TEST_ASSERT_TRUE(app_runtime_init_network(&runtime, &storage, &network));
+    const app_input_t rotate = {.type = APP_INPUT_ROTATE, .value = -1};
+    const app_input_t action = {.type = APP_INPUT_ACTION};
+    app_runtime_handle_input(&runtime, &rotate, 100);
+    app_runtime_handle_input(&runtime, &action, 200);
+    app_runtime_handle_input(&runtime, &action, 300);
+    app_runtime_handle_input(&runtime, &action, 400);
+    HOST_TEST_ASSERT_TRUE(runtime.wifi.provisioning_active);
+
+    app_runtime_tick(&runtime, 400 + WIFI_PROVISIONING_TIMEOUT_MS);
+    HOST_TEST_ASSERT_TRUE(!runtime.wifi.provisioning_active);
+    HOST_TEST_ASSERT_EQ_INT('\0', runtime.wifi.ap_password[0]);
+}
+
 static void action_input_is_equivalent_to_a_local_short_press(void)
 {
     app_runtime_t runtime;
@@ -537,6 +614,8 @@ int main(void)
 {
     HOST_TEST_RUN(runtime_boot_seeds_prototype_recipes_and_shows_the_selected_home);
     HOST_TEST_RUN(runtime_tick_advances_device_actions_and_view_in_order);
+    HOST_TEST_RUN(runtime_network_init_restores_saved_sta_and_injected_gateway_identity);
+    HOST_TEST_RUN(runtime_tick_expires_the_provisioning_session);
     HOST_TEST_RUN(action_input_is_equivalent_to_a_local_short_press);
     HOST_TEST_RUN(runtime_routes_physical_and_edit_touch_events_to_the_controller);
     HOST_TEST_RUN(crystal_runtime_is_real_unpaired_binding_instead_of_demo_home);

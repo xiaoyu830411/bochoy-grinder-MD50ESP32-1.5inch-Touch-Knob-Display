@@ -193,6 +193,8 @@ static void apply_snapshot_value(grinder_session_t *session,
 {
     switch (characteristic) {
     case CRYSTAL_CHAR_SYS_STATE:
+        session->snapshot.sys_state = value;
+        session->snapshot.sys_state_valid = true;
         if (value == 0) {
             session->snapshot.activity = GRINDER_ACTIVITY_IDLE;
         } else if (value == 1) {
