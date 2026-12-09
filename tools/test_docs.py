@@ -10,7 +10,55 @@ def document(name):
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
+MIT_LICENSE = """MIT License
+
+Copyright (c) 2026 Bochoy Grinder
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+
 class DocumentationTests(unittest.TestCase):
+    def test_root_license_is_standard_mit_with_project_copyright(self):
+        self.assertMultiLineEqual(MIT_LICENSE, document("LICENSE"))
+
+    def test_readmes_link_mit_and_preserve_third_party_license_boundaries(self):
+        for name, heading, original_scope in (
+            ("README.md", "## 许可证", "原创代码与文档"),
+            ("README.en.md", "## License", "original code and documentation"),
+        ):
+            with self.subTest(readme=name):
+                source = document(name)
+                self.assertIn(heading, source)
+                section = source.split(heading, 1)[1]
+                self.assertIn("[MIT License](LICENSE)", section)
+                self.assertIn(original_scope, section)
+                for required in (
+                    "SIL OFL 1.1",
+                    "ISC",
+                    "Unlicense OR CC0-1.0",
+                    "tools/font_generator/assets/",
+                    "components/ui_view/icons/",
+                    "components/captive_dns/",
+                ):
+                    self.assertIn(required, section)
+
     def test_readme_has_linked_simplified_chinese_and_english_editions(self):
         chinese = document("README.md")
         english = document("README.en.md")

@@ -143,3 +143,14 @@ This writes the bootloader, application, and partition table and **does not inte
 ## Verification boundary
 
 Passing host tests and firmware builds is not on-device or real-grinder verification. M2 simulator acceptance passed on 2026-12-08 for pairing, two parameter synchronizations, a continuous 200-second run, and automatic reconnection after deliberate disconnection; those results do not cover the new network functions. One on-device provisioning transaction completed on 2026-12-09: logs confirm SoftAP startup, a phone receiving a DHCP address, credentials being saved after the STA obtained an IP, SoftAP shutdown, and LAN HTTP/mDNS startup. Read-only status requests through both the LAN address and `bochoy-gw.local:8080` returned HTTP 200. All 100 read-only status requests succeeded, with p95 = 288.258 ms meeting the p95 < 500 ms target and a maximum of 1224.789 ms. On 2026-12-09, the user accepted four Wi-Fi layout fixes on device: centered connected/waiting status, enlarged and centered reprovisioning confirmation, revised hotspot label/value typography, and removal of the initial-guide last-line clipping. Web scanning/selection interaction, captive auto-popup behavior, failed-connection retries, cancellation/timeout, STA reconnection, an actual recipe push, advertising content, and the 30-minute joint run remain incomplete. **The remaining on-device network acceptance has not run**. Multi-central occupation and mechanical start/stop have **not been verified on a real grinder** and must not be described as accepted.
+
+## License
+
+The project's original code and documentation are licensed under the [MIT License](LICENSE).
+
+The following third-party content remains under its respective license; the root MIT license does not change those terms:
+
+- Font sources and generated fonts under `components/ui_view/fonts/`: SIL OFL 1.1; copyright and license notices are in `tools/font_generator/assets/`.
+- Lucide icons in `components/ui_view/icons/`: ISC, with notices retained in each SVG file.
+- ESP-IDF-derived code in `components/captive_dns/`: the Unlicense OR CC0-1.0 and Espressif copyright notices remain in the source files.
+- ESP-IDF, the BSP, and other dependencies: their respective licenses.
