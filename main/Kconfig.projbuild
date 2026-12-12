@@ -8,4 +8,11 @@ config APP_USE_DEMO_DEVICE
         for an explicit UI demonstration; the demo backend cannot control a
         real grinder.
 
+config APP_HEAP_LOG_PERIODIC
+    bool "Log heap statistics every 30 seconds"
+    default n
+    help
+        Enable only for diagnostic acceptance builds. Normal firmware leaves
+        periodic heap logging disabled.
+
 endmenu

@@ -211,6 +211,16 @@ ${CC:-cc} \
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
+    -I"$project_dir/components/diag_periodic/include" \
+    -I"$project_dir/tests/host" \
+    "$project_dir/tests/host/test_diag_periodic.c" \
+    "$project_dir/components/diag_periodic/diag_periodic.c" \
+    -o "$build_dir/test_diag_periodic"
+
+"$build_dir/test_diag_periodic"
+
+${CC:-cc} \
+    -std=c11 -Wall -Wextra -Werror -pedantic \
     -I"$project_dir/components/captive_dns/include" \
     -I"$project_dir/tests/host" \
     "$project_dir/tests/host/test_captive_dns.c" \
@@ -236,6 +246,7 @@ python3 -m unittest discover -s "$project_dir/tools" -p 'test_esp_wifi_gateway.p
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_esp_http_gateway.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_esp_mdns_gateway.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_push_recipes.py'
+python3 -m unittest discover -s "$project_dir/tools" -p 'test_poll_status.py'
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \

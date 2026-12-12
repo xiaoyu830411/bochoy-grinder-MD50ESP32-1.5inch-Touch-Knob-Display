@@ -20,9 +20,16 @@ void display_dma_log_memory(const char *stage)
         heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     const size_t minimum_bytes =
         heap_caps_get_minimum_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    const size_t internal_free =
+        heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    const size_t psram_free =
+        heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     ESP_LOGI(tag, "%s: free=%u largest=%u minimum=%u",
              stage != NULL ? stage : "unknown", (unsigned)free_bytes,
              (unsigned)largest_bytes, (unsigned)minimum_bytes);
+    ESP_LOGI(tag, "%s: internal_free=%u psram_free=%u",
+             stage != NULL ? stage : "unknown", (unsigned)internal_free,
+             (unsigned)psram_free);
 }
 
 static esp_err_t draw_bitmap(lv_display_t *disp, esp_lcd_panel_handle_t panel,

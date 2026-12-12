@@ -47,6 +47,50 @@ class DisplayDmaContractTests(unittest.TestCase):
         self.assertNotIn("heap_caps_malloc(", draw)
         self.assertNotIn("heap_caps_free(", draw)
 
+    def test_acceptance_defaults_enable_periodic_logging_without_changing_normal_defaults(self):
+        normal = (PROJECT / "sdkconfig.defaults").read_text(encoding="utf-8")
+        acceptance_path = PROJECT / "sdkconfig.acceptance"
+        self.assertTrue(acceptance_path.is_file(), "acceptance defaults are missing")
+        self.assertNotIn("CONFIG_APP_HEAP_LOG_PERIODIC=y", normal)
+        self.assertEqual(
+            "CONFIG_APP_HEAP_LOG_PERIODIC=y\n",
+            acceptance_path.read_text(encoding="utf-8"),
+        )
+
+    def test_periodic_heap_logging_is_opt_in_and_runs_every_thirty_seconds(self):
+        main = (PROJECT / "main/main.c").read_text(encoding="utf-8")
+        kconfig = (PROJECT / "main/Kconfig.projbuild").read_text(encoding="utf-8")
+        cmake = (PROJECT / "main/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn('#include "diag_periodic.h"', main)
+        self.assertIn("config APP_HEAP_LOG_PERIODIC", kconfig)
+        config = kconfig.split("config APP_HEAP_LOG_PERIODIC", 1)[1]
+        self.assertIn("default n", config)
+        self.assertIn("#ifdef CONFIG_APP_HEAP_LOG_PERIODIC", main)
+        periodic = main.split("#ifdef CONFIG_APP_HEAP_LOG_PERIODIC", 1)[1].split(
+            "#endif", 1
+        )[0]
+        self.assertIn("static uint32_t last_heap_log_ms", periodic)
+        self.assertIn(
+            "diag_periodic_due(now_ms(), &last_heap_log_ms, 30000u)", main
+        )
+        self.assertIn('display_dma_log_memory("periodic")', main)
+        unlock = main.index("unlock_runtime(NULL);", main.index("for (;;)"))
+        call = main.index('display_dma_log_memory("periodic")')
+        self.assertLess(unlock, call)
+        self.assertIn("diag_periodic", cmake)
+
+    def test_statistics_include_internal_and_psram_free_memory(self):
+        source = self.adapter()
+        self.assertIn(
+            "heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)",
+            source,
+        )
+        self.assertIn(
+            "heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)",
+            source,
+        )
+        self.assertIn("internal_free=%u psram_free=%u", source)
+
     def test_statistics_include_free_largest_and_historical_minimum_dma_memory(self):
         source = self.adapter()
         self.assertIn("heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)", source)
@@ -73,6 +117,14 @@ class DisplayDmaContractTests(unittest.TestCase):
         self.assertIn('display_dma_log_memory("api_http_start_failed")', http)
         self.assertIn('display_dma_log_memory("display_draw_failed")', adapter)
 
+    def test_display_initialization_reserves_dma_before_wireless_startup(self):
+        main = (PROJECT / "main/main.c").read_text(encoding="utf-8")
+        display = main.index("bsp_knob_15_md50et_init(&handles)")
+        nimble = main.index("nimble_transport_init(&ble_transport)")
+        wifi = main.index("esp_wifi_gateway_init(&wifi_gateway")
+        self.assertLess(display, nimble)
+        self.assertLess(display, wifi)
+
     def test_firmware_registers_staging_after_bsp_without_blocking_the_runtime(self):
         main = (PROJECT / "main/main.c").read_text(encoding="utf-8")
         bsp = main.index("bsp_knob_15_md50et_init(&handles)")
@@ -81,7 +133,8 @@ class DisplayDmaContractTests(unittest.TestCase):
         loop = main.index("for (;;)", init)
         self.assertLess(bsp, init)
         self.assertLess(init, loop)
-        self.assertNotIn("stop_after_error", main[init:loop])
+        staging_end = main.index('display_dma_log_memory("boot_after_staging")', init)
+        self.assertNotIn("stop_after_error", main[init:staging_end])
         cmake = (PROJECT / "main/CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn("display_dma", cmake)
 

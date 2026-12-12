@@ -1,6 +1,7 @@
 #include "app_runtime.h"
 #include "bsp_knob_15_md50et.h"
 #include "display_dma.h"
+#include "diag_periodic.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
 #include "esp_http_gateway.h"
@@ -42,6 +43,9 @@ static esp_mdns_gateway_t mdns_gateway;
 static ui_view_t *view;
 static QueueHandle_t input_queue;
 static SemaphoreHandle_t runtime_mutex;
+#ifdef CONFIG_APP_HEAP_LOG_PERIODIC
+static uint32_t last_heap_log_ms;
+#endif
 
 extern const char zh_txt_start[] asm("_binary_zh_txt_start");
 extern const char en_txt_start[] asm("_binary_en_txt_start");
@@ -152,6 +156,21 @@ void app_main(void)
     if (runtime == NULL || view == NULL) {
         stop_after_error("PSRAM allocation failed", ESP_ERR_NO_MEM);
     }
+    bsp_knob_15_md50et_handles_t handles = {0};
+    result = bsp_knob_15_md50et_init(&handles);
+    if (result != ESP_OK) {
+        stop_after_error("BSP initialization failed", result);
+    }
+    display_dma_log_memory("boot_before_staging");
+    result = bsp_knob_15_md50et_lock(-1);
+    if (result == ESP_OK) {
+        result = display_dma_init(handles.disp, handles.panel);
+        bsp_knob_15_md50et_unlock();
+    }
+    if (result != ESP_OK) {
+        ESP_LOGE(tag, "DMA display staging unavailable: %s", esp_err_to_name(result));
+    }
+    display_dma_log_memory("boot_after_staging");
     bool initialized;
 #ifdef CONFIG_APP_USE_DEMO_DEVICE
     const grinder_snapshot_t initial_snapshot = {
@@ -219,21 +238,6 @@ void app_main(void)
                           &runtime->i18n, &gateway_lock);
     esp_mdns_gateway_init(&mdns_gateway, &runtime->wifi, &gateway_lock);
 
-    bsp_knob_15_md50et_handles_t handles = {0};
-    result = bsp_knob_15_md50et_init(&handles);
-    if (result != ESP_OK) {
-        stop_after_error("BSP initialization failed", result);
-    }
-    display_dma_log_memory("boot_before_staging");
-    result = bsp_knob_15_md50et_lock(-1);
-    if (result == ESP_OK) {
-        result = display_dma_init(handles.disp, handles.panel);
-        bsp_knob_15_md50et_unlock();
-    }
-    if (result != ESP_OK) {
-        ESP_LOGE(tag, "DMA display staging unavailable: %s", esp_err_to_name(result));
-    }
-    display_dma_log_memory("boot_after_staging");
     ui_view_init(view, queue_input, NULL);
     bsp_knob_15_md50et_register_knob_cb(knob_event);
     bsp_knob_15_md50et_register_button_cb(button_event);
@@ -258,6 +262,11 @@ void app_main(void)
         app_runtime_tick(runtime, now_ms());
         esp_wifi_gateway_process(&wifi_gateway, now_ms());
         unlock_runtime(NULL);
+#ifdef CONFIG_APP_HEAP_LOG_PERIODIC
+        if (diag_periodic_due(now_ms(), &last_heap_log_ms, 30000u)) {
+            display_dma_log_memory("periodic");
+        }
+#endif
         esp_http_gateway_process(&http_gateway, now_ms());
         esp_mdns_gateway_process(&mdns_gateway, now_ms());
         if (bsp_knob_15_md50et_lock(-1) == ESP_OK) {

@@ -6,6 +6,7 @@ idf_component_register(
         "../components/i18n/lang/en.txt"
     REQUIRES
         app_runtime
+        diag_periodic
         display_dma
         esp_wifi_gateway
         esp_http_gateway
