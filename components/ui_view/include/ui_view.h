@@ -29,6 +29,7 @@ struct ui_view {
     lv_obj_t *pulse;
     lv_obj_t *elapsed_number;
     lv_obj_t *elapsed_unit;
+    lv_obj_t *edit_number;
     lv_obj_t *connection_text;
     lv_obj_t *connection_icon;
     lv_coord_t press_x;

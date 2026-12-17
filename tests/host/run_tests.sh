@@ -395,6 +395,36 @@ ${CC:-cc} \
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
+    -I"$project_dir/components/actions/include" \
+    -I"$project_dir/components/app_runtime/include" \
+    -I"$project_dir/components/crystal_proto/include" \
+    -I"$project_dir/components/crystal_device/include" \
+    -I"$project_dir/components/grinder_session/include" \
+    -I"$project_dir/components/grinder_device/include" \
+    -I"$project_dir/components/fake_device/include" \
+    -I"$project_dir/components/demo_device/include" \
+    -I"$project_dir/components/recipe_store/include" \
+    -I"$project_dir/components/recipe_seed/include" \
+    -I"$project_dir/components/settings_store/include" \
+    -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/components/rotation_acceleration/include" \
+    -I"$project_dir/components/ui_controller/include" \
+    -I"$project_dir/components/ui_view/include" \
+    -I"$project_dir/components/input_mapper/include" \
+    -I"$project_dir/components/wifi_credentials/include" \
+    -I"$project_dir/components/wifi_manager/include" \
+    -I"$project_dir/tests/host/stubs" \
+    -I"$project_dir/tests/host" \
+    "$project_dir/tests/host/test_ui_view.c" \
+    "$project_dir/tests/host/stubs/lvgl.c" \
+    "$project_dir/components/input_mapper/input_mapper.c" \
+    "$project_dir/components/ui_view/ui_view.c" \
+    -o "$build_dir/test_ui_view"
+
+"$build_dir/test_ui_view"
+
+${CC:-cc} \
+    -std=c11 -Wall -Wextra -Werror -pedantic \
     -I"$project_dir/components/i18n/include" \
     -I"$project_dir/tests/host" \
     "$project_dir/tests/host/test_i18n.c" \

@@ -238,6 +238,7 @@ static void build_shell(ui_view_t *view, const ui_view_data_t *data,
     view->pulse = NULL;
     view->elapsed_number = NULL;
     view->elapsed_unit = NULL;
+    view->edit_number = NULL;
     view->connection_text = NULL;
     view->tracking_press = false;
 
@@ -425,13 +426,12 @@ static void build_edit(ui_view_t *view, lv_obj_t *safe,
     if (!steps_page) {
         const char *value = data->editing_value && !data->edit_value_visible
                                 ? "" : data->metric_value;
-        lv_obj_t *number_label;
         lv_obj_t *unit_label;
         number_unit_readout(safe, 88, 91, &ui_font_mono_79,
                             &ui_font_cjk_20, value, data->metric_unit,
                             data->editing_value ? color(UI_EDIT_ACCENT)
                                                 : color(UI_EDIT_TEXT),
-                            &number_label, &unit_label);
+                            &view->edit_number, &unit_label);
     }
     text(safe, data->caption, 0, steps_page ? 126 : 179, UI_SAFE_SIZE,
          steps_page ? 52 : 26,
@@ -676,11 +676,29 @@ void ui_view_render(ui_view_t *view, const ui_view_data_t *data,
     memset(view->stable.elapsed_number, 0, sizeof(view->stable.elapsed_number));
     memset(view->stable.elapsed_unit, 0, sizeof(view->stable.elapsed_unit));
     memset(view->stable.elapsed_value, 0, sizeof(view->stable.elapsed_value));
+    memset(view->stable.metric_value, 0, sizeof(view->stable.metric_value));
+    view->stable.edit_value_visible = false;
+    if (data->screen == UI_SCREEN_EDIT) {
+        memset(view->stable.grind_value, 0, sizeof(view->stable.grind_value));
+        memset(view->stable.motor_value, 0, sizeof(view->stable.motor_value));
+        memset(view->stable.feed_value, 0, sizeof(view->stable.feed_value));
+        view->stable.has_reference_dose = false;
+        memset(view->stable.reference_dose_value, 0,
+               sizeof(view->stable.reference_dose_value));
+        memset(view->stable.parameter_text, 0, sizeof(view->stable.parameter_text));
+    }
     if (!view->has_previous ||
         memcmp(&view->stable, &view->previous, sizeof(view->stable)) != 0) {
         view->previous = view->stable;
         view->has_previous = true;
         build_page(view, data);
+    }
+    if (view->edit_number != NULL) {
+        const char *value = data->editing_value && !data->edit_value_visible
+                                ? "" : data->metric_value;
+        if (strcmp(lv_label_get_text(view->edit_number), value) != 0) {
+            lv_label_set_text(view->edit_number, value);
+        }
     }
     if (view->elapsed_number != NULL &&
         strcmp(lv_label_get_text(view->elapsed_number), data->elapsed_number) != 0) {
