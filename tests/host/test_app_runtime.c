@@ -455,7 +455,7 @@ static void rotation_acceleration_uses_event_time_instead_of_dequeue_time(void)
     app_runtime_handle_input(&runtime, &first, 5000);
     app_runtime_handle_input(&runtime, &second, 5000);
 
-    HOST_TEST_ASSERT_STREQ("450", app_runtime_view_data(&runtime)->metric_value);
+    HOST_TEST_ASSERT_STREQ("423", app_runtime_view_data(&runtime)->metric_value);
 }
 
 typedef struct {

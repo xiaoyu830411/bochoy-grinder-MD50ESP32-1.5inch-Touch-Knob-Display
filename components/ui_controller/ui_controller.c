@@ -265,7 +265,7 @@ static void adjust_edit_metric(ui_controller_t *ui, int delta)
     case 0:
         current = step->grind_setting;
         maximum = limits->grind.maximum;
-        increment = 10;
+        increment = 1;
         step->grind_setting = (int32_t)clamp_metric_value(
             current + (int64_t)delta * increment, maximum, &clamped);
         break;

@@ -960,7 +960,7 @@ static void edit_long_press_opens_a_draft_and_numeric_rotation_changes_only_the_
     HOST_TEST_ASSERT_STREQ("旋转调值 · 短按确认", view->caption);
     HOST_TEST_ASSERT_STREQ("短按确认数值", view->action);
     ui_controller_rotate(&fixture.ui, 1, 0, 2300);
-    HOST_TEST_ASSERT_STREQ("430", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_STREQ("421", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_EQ_INT(420,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
@@ -1058,7 +1058,7 @@ static void clamped_numeric_rotation_also_pauses_blinking(void)
 
     fixture_init(&fixture);
     fixture_open_numeric_edit(&fixture, 0);
-    ui_controller_rotate(&fixture.ui, 1000, 2700, 2750);
+    ui_controller_rotate(&fixture.ui, 1500, 2700, 2750);
     HOST_TEST_ASSERT_STREQ("1500", ui_controller_view_data(&fixture.ui)->metric_value);
     fixture_tick(&fixture, 3749);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
@@ -1124,6 +1124,24 @@ static void edit_navigation_separates_step_metric_and_value_input_with_clamping(
     HOST_TEST_ASSERT_EQ_INT(0, ui_controller_view_data(&fixture.ui)->metric_index);
 }
 
+static void grind_rotation_uses_one_to_ten_units_per_detent_with_acceleration(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    HOST_TEST_ASSERT_STREQ("421", ui_controller_view_data(&fixture.ui)->metric_value);
+
+    ui_controller_rotate(&fixture.ui, 1, 1150, 2320);
+    HOST_TEST_ASSERT_STREQ("423", ui_controller_view_data(&fixture.ui)->metric_value);
+
+    ui_controller_rotate(&fixture.ui, 1, 1230, 2340);
+    HOST_TEST_ASSERT_STREQ("428", ui_controller_view_data(&fixture.ui)->metric_value);
+
+    ui_controller_rotate(&fixture.ui, 1, 1260, 2360);
+    HOST_TEST_ASSERT_STREQ("438", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
 static void motor_rotation_uses_ten_units_per_detent_at_five_times_speed(void)
 {
     ui_fixture_t fixture;
@@ -1170,7 +1188,7 @@ static void accumulated_rotation_delta_is_not_amplified_again(void)
 
     ui_controller_rotate(&fixture.ui, 3, 1080, 2340);
 
-    HOST_TEST_ASSERT_STREQ("560", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_STREQ("434", ui_controller_view_data(&fixture.ui)->metric_value);
 }
 
 static void exiting_and_reentering_numeric_input_restores_single_speed(void)
@@ -1185,7 +1203,7 @@ static void exiting_and_reentering_numeric_input_restores_single_speed(void)
 
     ui_controller_rotate(&fixture.ui, 1, 1080, 2600);
 
-    HOST_TEST_ASSERT_STREQ("540", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_STREQ("432", ui_controller_view_data(&fixture.ui)->metric_value);
 }
 
 static void switching_metric_fields_restores_single_speed(void)
@@ -1209,7 +1227,7 @@ static void clamping_at_a_metric_boundary_resets_acceleration_history(void)
     ui_fixture_t fixture;
     fixture_init(&fixture);
     fixture_open_numeric_edit(&fixture, 0);
-    fixture.ui.edit_draft.steps[0].grind_setting = 1400;
+    fixture.ui.edit_draft.steps[0].grind_setting = 1490;
     ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
 
     ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
@@ -1518,9 +1536,9 @@ static void edit_long_press_saves_the_persistent_draft_once_without_writing_the_
 
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME,
                             ui_controller_view_data(&fixture.ui)->screen);
-    HOST_TEST_ASSERT_EQ_INT(430,
+    HOST_TEST_ASSERT_EQ_INT(421,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
-    HOST_TEST_ASSERT_STREQ("430", ui_controller_view_data(&fixture.ui)->grind_value);
+    HOST_TEST_ASSERT_STREQ("421", ui_controller_view_data(&fixture.ui)->grind_value);
     HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_NEEDS_SYNC,
                             actions_status(&fixture.actions).phase);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
@@ -1589,7 +1607,7 @@ static void failed_edit_save_resets_acceleration_without_losing_the_draft(void)
     ui_controller_press_up(&fixture.ui, 5001);
 
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->save_failed);
-    HOST_TEST_ASSERT_STREQ("530", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_STREQ("431", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_TRUE(!fixture.ui.rotation_acceleration.has_previous);
 }
 
@@ -1609,7 +1627,7 @@ static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_dra
     ui_controller_press_down(&fixture.ui, 3000);
     fixture_tick(&fixture, 5000);
     ui_controller_press_up(&fixture.ui, 5001);
-    HOST_TEST_ASSERT_EQ_INT(760, recipe_store_free(&fixture.store)->steps[0].grind_setting);
+    HOST_TEST_ASSERT_EQ_INT(751, recipe_store_free(&fixture.store)->steps[0].grind_setting);
     HOST_TEST_ASSERT_EQ_INT(420,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->free_recipe);
@@ -1632,7 +1650,7 @@ static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_dra
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_EDIT, view->screen);
     HOST_TEST_ASSERT_TRUE(view->save_failed);
     HOST_TEST_ASSERT_STREQ("存储失败", view->caption);
-    HOST_TEST_ASSERT_STREQ("430", view->metric_value);
+    HOST_TEST_ASSERT_STREQ("421", view->metric_value);
     HOST_TEST_ASSERT_EQ_INT(420,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
@@ -1643,7 +1661,7 @@ static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_dra
     ui_controller_press_up(&fixture.ui, 7101);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME,
                             ui_controller_view_data(&fixture.ui)->screen);
-    HOST_TEST_ASSERT_EQ_INT(430,
+    HOST_TEST_ASSERT_EQ_INT(421,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
 }
 
@@ -2872,6 +2890,7 @@ int main(void)
     HOST_TEST_RUN(each_numeric_rotation_restarts_the_one_second_pause);
     HOST_TEST_RUN(clamped_numeric_rotation_also_pauses_blinking);
     HOST_TEST_RUN(edit_navigation_separates_step_metric_and_value_input_with_clamping);
+    HOST_TEST_RUN(grind_rotation_uses_one_to_ten_units_per_detent_with_acceleration);
     HOST_TEST_RUN(motor_rotation_uses_ten_units_per_detent_at_five_times_speed);
     HOST_TEST_RUN(feed_rotation_uses_one_unit_per_detent_at_ten_times_speed);
     HOST_TEST_RUN(reference_dose_rotation_uses_point_one_gram_detents_at_ten_times_speed);
