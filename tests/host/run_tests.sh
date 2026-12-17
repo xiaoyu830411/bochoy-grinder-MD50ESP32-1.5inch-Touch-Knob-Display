@@ -176,6 +176,7 @@ ${CC:-cc} \
     -I"$project_dir/components/recipe_seed/include" \
     -I"$project_dir/components/settings_store/include" \
     -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/components/rotation_acceleration/include" \
     -I"$project_dir/components/ui_controller/include" \
     -I"$project_dir/components/wifi_credentials/include" \
     -I"$project_dir/components/wifi_manager/include" \
@@ -187,6 +188,16 @@ ${CC:-cc} \
     -o "$build_dir/test_input_mapper"
 
 "$build_dir/test_input_mapper"
+
+${CC:-cc} \
+    -std=c11 -Wall -Wextra -Werror -pedantic \
+    -I"$project_dir/components/rotation_acceleration/include" \
+    -I"$project_dir/tests/host" \
+    "$project_dir/tests/host/test_rotation_acceleration.c" \
+    "$project_dir/components/rotation_acceleration/rotation_acceleration.c" \
+    -o "$build_dir/test_rotation_acceleration"
+
+"$build_dir/test_rotation_acceleration"
 
 ${CC:-cc} \
     -std=c11 -Wall -Wextra -Werror -pedantic \
@@ -237,6 +248,7 @@ python3 -m unittest discover -s "$project_dir/tools" -p 'test_ui_view.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_display_dma.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_captive_dns.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_nimble_transport.py'
+python3 -m unittest discover -s "$project_dir/tools" -p 'test_main_input_timing.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_docs.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_http_controller_build.py'
 python3 -m unittest discover -s "$project_dir/tools" -p 'test_wifi_runtime_build.py'
@@ -321,6 +333,7 @@ ${CC:-cc} \
     -I"$project_dir/components/recipe_seed/include" \
     -I"$project_dir/components/settings_store/include" \
     -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/components/rotation_acceleration/include" \
     -I"$project_dir/components/ui_controller/include" \
     -I"$project_dir/components/wifi_credentials/include" \
     -I"$project_dir/components/wifi_manager/include" \
@@ -339,6 +352,7 @@ ${CC:-cc} \
     "$project_dir/components/recipe_seed/recipe_seed.c" \
     "$project_dir/components/settings_store/settings_store.c" \
     "$project_dir/components/i18n/i18n.c" \
+    "$project_dir/components/rotation_acceleration/rotation_acceleration.c" \
     "$project_dir/components/ui_controller/ui_controller.c" \
     "$project_dir/components/wifi_credentials/wifi_credentials.c" \
     "$project_dir/components/wifi_manager/wifi_manager.c" \
@@ -356,6 +370,7 @@ ${CC:-cc} \
     -I"$project_dir/components/recipe_seed/include" \
     -I"$project_dir/components/settings_store/include" \
     -I"$project_dir/components/i18n/include" \
+    -I"$project_dir/components/rotation_acceleration/include" \
     -I"$project_dir/components/ui_controller/include" \
     -I"$project_dir/components/wifi_credentials/include" \
     -I"$project_dir/components/wifi_manager/include" \
@@ -370,6 +385,7 @@ ${CC:-cc} \
     "$project_dir/components/recipe_seed/recipe_seed.c" \
     "$project_dir/components/settings_store/settings_store.c" \
     "$project_dir/components/i18n/i18n.c" \
+    "$project_dir/components/rotation_acceleration/rotation_acceleration.c" \
     "$project_dir/components/ui_controller/ui_controller.c" \
     "$project_dir/components/wifi_credentials/wifi_credentials.c" \
     "$project_dir/components/wifi_manager/wifi_manager.c" \

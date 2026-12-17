@@ -114,7 +114,9 @@ static void unlock_runtime(void *context)
 static void queue_input(const app_input_t *input, void *context)
 {
     (void)context;
-    if (xQueueSend(input_queue, input, 0) != pdPASS) {
+    app_input_t timed_input = *input;
+    timed_input.occurred_at_ms = now_ms();
+    if (xQueueSend(input_queue, &timed_input, 0) != pdPASS) {
         ESP_LOGW(tag, "Input queue full; event dropped");
     }
 }

@@ -50,6 +50,10 @@ _Avoid_: Stage, phase, Grind Profile
 An advisory bean weight attached to a Step: unset (shown as 0 on the Local Panel) or 0.1–200.0 g in 0.1 g increments, with one decimal place when set. Display and prompt only; it never reaches the grinder and is not a control parameter.
 _Avoid_: Target weight, dose setting
 
+**Numeric Edit Acceleration**:
+Speed-sensitive adjustment of a numeric Step value on the Local Panel: faster rotation uses larger steps, while recipe, step and settings navigation always moves one item per detent. It never changes the value's allowed range or precision.
+_Avoid_: Navigation acceleration, auto-repeat
+
 **Free Recipe**:
 The one extra recipe slot beside the 20 persistent ones, pushed over HTTP and editable on the Local Panel like any other recipe. It survives restarts, and the last selected recipe (including this one) is restored on boot. Its Local Panel display name is 自由研磨 (Free Grind).
 _Avoid_: Temporary recipe (it is not discarded), scratch recipe

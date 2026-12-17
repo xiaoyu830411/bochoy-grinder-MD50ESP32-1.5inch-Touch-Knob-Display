@@ -415,6 +415,49 @@ static void runtime_routes_physical_and_edit_touch_events_to_the_controller(void
     HOST_TEST_ASSERT_TRUE(app_runtime_view_data(&runtime)->add_confirmation);
 }
 
+static void rotation_acceleration_uses_event_time_instead_of_dequeue_time(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    const bool initialized = app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n");
+    HOST_TEST_ASSERT_TRUE(initialized);
+    if (!initialized) {
+        return;
+    }
+    const app_input_t press_down = {.type = APP_INPUT_PRESS_DOWN};
+    const app_input_t press_up = {.type = APP_INPUT_PRESS_UP};
+    app_runtime_handle_input(&runtime, &press_down, 200);
+    app_runtime_tick(&runtime, 2200);
+    app_runtime_handle_input(&runtime, &press_up, 2201);
+    const app_input_t action = {.type = APP_INPUT_ACTION};
+    app_runtime_handle_input(&runtime, &action, 2300);
+    HOST_TEST_ASSERT_TRUE(app_runtime_view_data(&runtime)->editing_value);
+
+    const app_input_t first = {
+        .type = APP_INPUT_ROTATE,
+        .value = 1,
+        .occurred_at_ms = 1000,
+    };
+    const app_input_t second = {
+        .type = APP_INPUT_ROTATE,
+        .value = 1,
+        .occurred_at_ms = 1150,
+    };
+    app_runtime_handle_input(&runtime, &first, 5000);
+    app_runtime_handle_input(&runtime, &second, 5000);
+
+    HOST_TEST_ASSERT_STREQ("450", app_runtime_view_data(&runtime)->metric_value);
+}
+
 typedef struct {
     unsigned connect_calls;
     unsigned scan_calls;
@@ -737,6 +780,7 @@ int main(void)
     HOST_TEST_RUN(runtime_tick_expires_the_provisioning_session);
     HOST_TEST_RUN(action_input_is_equivalent_to_a_local_short_press);
     HOST_TEST_RUN(runtime_routes_physical_and_edit_touch_events_to_the_controller);
+    HOST_TEST_RUN(rotation_acceleration_uses_event_time_instead_of_dequeue_time);
     HOST_TEST_RUN(crystal_runtime_is_real_unpaired_binding_instead_of_demo_home);
     HOST_TEST_RUN(crystal_sync_completion_does_not_automatically_start_grinding);
     HOST_TEST_RUN(crystal_start_rechecks_idle_before_writing_smart_start);

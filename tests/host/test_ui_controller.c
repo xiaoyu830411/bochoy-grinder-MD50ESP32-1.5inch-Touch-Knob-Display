@@ -468,6 +468,17 @@ static void fixture_tick(ui_fixture_t *fixture, uint32_t now_ms)
     ui_controller_tick(&fixture->ui, now_ms);
 }
 
+static void fixture_open_numeric_edit(ui_fixture_t *fixture, uint8_t metric_index)
+{
+    ui_controller_press_down(&fixture->ui, 100);
+    fixture_tick(fixture, 2100);
+    ui_controller_press_up(&fixture->ui, 2101);
+    if (metric_index > 0) {
+        ui_controller_swipe_metric(&fixture->ui, metric_index);
+    }
+    ui_controller_short_press(&fixture->ui, 2200);
+}
+
 static void initial_view_is_the_selected_recipe_on_the_home_screen(void)
 {
     ui_fixture_t fixture;
@@ -638,17 +649,17 @@ static void home_rotation_cycles_recipes_free_recipe_and_settings(void)
     const ui_view_data_t *view;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_rotate(&fixture.ui, 1, 0, 100);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_STREQ("拿铁常用", view->recipe_name);
     HOST_TEST_ASSERT_EQ_INT(1, recipe_store_selection(&fixture.store).persistent_index);
     HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_COMPARING,
                             actions_status(&fixture.actions).phase);
 
-    ui_controller_rotate(&fixture.ui, -1, 200);
+    ui_controller_rotate(&fixture.ui, -1, 0, 200);
     HOST_TEST_ASSERT_STREQ("三明治",
                            ui_controller_view_data(&fixture.ui)->recipe_name);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_TRUE(view->home_settings_entry);
     HOST_TEST_ASSERT_STREQ("系统", view->status);
@@ -662,7 +673,7 @@ static void home_rotation_cycles_recipes_free_recipe_and_settings(void)
                             recipe_store_selection(&fixture.store).type);
     HOST_TEST_ASSERT_EQ_INT(0, recipe_store_selection(&fixture.store).persistent_index);
 
-    ui_controller_rotate(&fixture.ui, -1, 400);
+    ui_controller_rotate(&fixture.ui, -1, 0, 400);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_TRUE(!view->home_settings_entry);
     HOST_TEST_ASSERT_TRUE(view->free_recipe);
@@ -671,14 +682,14 @@ static void home_rotation_cycles_recipes_free_recipe_and_settings(void)
     HOST_TEST_ASSERT_EQ_INT(RECIPE_SELECTION_FREE,
                             recipe_store_selection(&fixture.store).type);
 
-    ui_controller_rotate(&fixture.ui, -1, 500);
+    ui_controller_rotate(&fixture.ui, -1, 0, 500);
     HOST_TEST_ASSERT_STREQ("挂耳咖啡",
                            ui_controller_view_data(&fixture.ui)->recipe_name);
-    ui_controller_rotate(&fixture.ui, 1, 600);
+    ui_controller_rotate(&fixture.ui, 1, 0, 600);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->free_recipe);
-    ui_controller_rotate(&fixture.ui, 1, 700);
+    ui_controller_rotate(&fixture.ui, 1, 0, 700);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->home_settings_entry);
-    ui_controller_rotate(&fixture.ui, 1, 800);
+    ui_controller_rotate(&fixture.ui, 1, 0, 800);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_TRUE(!view->home_settings_entry);
     HOST_TEST_ASSERT_STREQ("三明治", view->recipe_name);
@@ -697,7 +708,7 @@ static void home_short_press_syncs_and_locks_local_input_until_completion(void)
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->spinner);
     HOST_TEST_ASSERT_TRUE(!ui_controller_view_data(&fixture.ui)->action_enabled);
 
-    ui_controller_rotate(&fixture.ui, 1, 1200);
+    ui_controller_rotate(&fixture.ui, 1, 0, 1200);
     ui_controller_short_press(&fixture.ui, 1200);
     HOST_TEST_ASSERT_EQ_INT(0, recipe_store_selection(&fixture.store).persistent_index);
     HOST_TEST_ASSERT_EQ_INT(1, fixture.demo.fake.set_params_calls);
@@ -719,7 +730,7 @@ static void settings_entry_short_press_opens_settings_without_touching_the_grind
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_SETTINGS,
                             ui_controller_view_data(&fixture.ui)->screen);
@@ -734,7 +745,7 @@ static void single_step_playback_runs_times_completes_and_returns_to_a_fresh_com
     const ui_view_data_t *view;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_rotate(&fixture.ui, 1, 0, 100);
     fixture_tick(&fixture, 1101);
     HOST_TEST_ASSERT_EQ_INT(ACTIONS_PHASE_READY,
                             actions_status(&fixture.actions).phase);
@@ -764,7 +775,7 @@ static void single_step_playback_runs_times_completes_and_returns_to_a_fresh_com
     HOST_TEST_ASSERT_STREQ("1", ui_controller_view_data(&fixture.ui)->elapsed_number);
 
     ui_controller_short_press(&fixture.ui, 2701);
-    ui_controller_rotate(&fixture.ui, 1, 2701);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2701);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.stop_calls);
     HOST_TEST_ASSERT_EQ_INT(1, recipe_store_selection(&fixture.store).persistent_index);
     fixture_tick(&fixture, 6699);
@@ -877,7 +888,7 @@ static void physical_long_press_requires_two_seconds_and_stops_only_once(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_rotate(&fixture.ui, 1, 0, 100);
     fixture_tick(&fixture, 1101);
     ui_controller_short_press(&fixture.ui, 1200);
     fixture_tick(&fixture, 1200);
@@ -948,7 +959,7 @@ static void edit_long_press_opens_a_draft_and_numeric_rotation_changes_only_the_
     HOST_TEST_ASSERT_STREQ("输入中", view->status);
     HOST_TEST_ASSERT_STREQ("旋转调值 · 短按确认", view->caption);
     HOST_TEST_ASSERT_STREQ("短按确认数值", view->action);
-    ui_controller_rotate(&fixture.ui, 1, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2300);
     HOST_TEST_ASSERT_STREQ("430", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_EQ_INT(420,
                             recipe_store_persistent_at(&fixture.store, 0)->steps[0].grind_setting);
@@ -989,19 +1000,19 @@ static void edit_navigation_separates_step_metric_and_value_input_with_clamping(
     fixture_tick(&fixture, 2100);
     ui_controller_press_up(&fixture.ui, 2101);
 
-    ui_controller_rotate(&fixture.ui, 1, 2200);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2200);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(1, view->step_index);
     HOST_TEST_ASSERT_STREQ("中粉", view->step_label);
     HOST_TEST_ASSERT_STREQ("680", view->metric_value);
-    ui_controller_rotate(&fixture.ui, -1, 2300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 2300);
     HOST_TEST_ASSERT_EQ_INT(0, ui_controller_view_data(&fixture.ui)->step_index);
 
     ui_controller_swipe_metric(&fixture.ui, 1);
     HOST_TEST_ASSERT_EQ_INT(1, ui_controller_view_data(&fixture.ui)->metric_index);
     HOST_TEST_ASSERT_STREQ("转数", ui_controller_view_data(&fixture.ui)->metric_label);
     ui_controller_short_press(&fixture.ui, 2400);
-    ui_controller_rotate(&fixture.ui, -100, 2500);
+    ui_controller_rotate(&fixture.ui, -100, 0, 2500);
     HOST_TEST_ASSERT_STREQ("0", ui_controller_view_data(&fixture.ui)->metric_value);
     ui_controller_swipe_metric(&fixture.ui, 1);
     HOST_TEST_ASSERT_EQ_INT(1, ui_controller_view_data(&fixture.ui)->metric_index);
@@ -1014,22 +1025,22 @@ static void edit_navigation_separates_step_metric_and_value_input_with_clamping(
     HOST_TEST_ASSERT_STREQ("参考豆重", view->metric_label);
     HOST_TEST_ASSERT_STREQ("", view->metric_unit);
     ui_controller_short_press(&fixture.ui, 2700);
-    ui_controller_rotate(&fixture.ui, -60, 2800);
+    ui_controller_rotate(&fixture.ui, -60, 0, 2800);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_STREQ("0", view->metric_value);
     HOST_TEST_ASSERT_TRUE(!view->has_reference_dose);
-    ui_controller_rotate(&fixture.ui, -1, 2900);
+    ui_controller_rotate(&fixture.ui, -1, 0, 2900);
     HOST_TEST_ASSERT_STREQ("0", ui_controller_view_data(&fixture.ui)->metric_value);
-    ui_controller_rotate(&fixture.ui, 1, 3000);
+    ui_controller_rotate(&fixture.ui, 1, 0, 3000);
     HOST_TEST_ASSERT_STREQ("0.1", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->has_reference_dose);
     HOST_TEST_ASSERT_EQ_INT(1, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
-    ui_controller_rotate(&fixture.ui, 1, 3300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 3300);
     HOST_TEST_ASSERT_STREQ("0.2", ui_controller_view_data(&fixture.ui)->metric_value);
-    ui_controller_rotate(&fixture.ui, 1, 3600);
+    ui_controller_rotate(&fixture.ui, 1, 0, 3600);
     HOST_TEST_ASSERT_STREQ("0.3", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_EQ_INT(3, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
-    ui_controller_rotate(&fixture.ui, 1997, 3900);
+    ui_controller_rotate(&fixture.ui, 1997, 0, 3900);
     HOST_TEST_ASSERT_STREQ("200.0", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_EQ_INT(2000, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
     ui_controller_short_press(&fixture.ui, 4000);
@@ -1037,6 +1048,152 @@ static void edit_navigation_separates_step_metric_and_value_input_with_clamping(
     HOST_TEST_ASSERT_EQ_INT(4, ui_controller_view_data(&fixture.ui)->metric_index);
     ui_controller_swipe_metric(&fixture.ui, 1);
     HOST_TEST_ASSERT_EQ_INT(0, ui_controller_view_data(&fixture.ui)->metric_index);
+}
+
+static void motor_rotation_uses_ten_units_per_detent_at_five_times_speed(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 1);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+
+    ui_controller_rotate(&fixture.ui, 1, 1080, 2320);
+
+    HOST_TEST_ASSERT_STREQ("320", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void feed_rotation_uses_one_unit_per_detent_at_ten_times_speed(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 2);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+
+    HOST_TEST_ASSERT_STREQ("19", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void reference_dose_rotation_uses_point_one_gram_detents_at_ten_times_speed(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 3);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+
+    HOST_TEST_ASSERT_STREQ("7.1", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void accumulated_rotation_delta_is_not_amplified_again(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+
+    ui_controller_rotate(&fixture.ui, 3, 1080, 2340);
+
+    HOST_TEST_ASSERT_STREQ("560", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void exiting_and_reentering_numeric_input_restores_single_speed(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+    ui_controller_short_press(&fixture.ui, 2400);
+    ui_controller_short_press(&fixture.ui, 2500);
+
+    ui_controller_rotate(&fixture.ui, 1, 1080, 2600);
+
+    HOST_TEST_ASSERT_STREQ("540", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void switching_metric_fields_restores_single_speed(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+    ui_controller_short_press(&fixture.ui, 2400);
+    ui_controller_swipe_metric(&fixture.ui, 1);
+    ui_controller_short_press(&fixture.ui, 2500);
+
+    ui_controller_rotate(&fixture.ui, 1, 1080, 2600);
+
+    HOST_TEST_ASSERT_STREQ("270", ui_controller_view_data(&fixture.ui)->metric_value);
+}
+
+static void clamping_at_a_metric_boundary_resets_acceleration_history(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    fixture.ui.edit_draft.steps[0].grind_setting = 1400;
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+
+    HOST_TEST_ASSERT_STREQ("1500", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_TRUE(!fixture.ui.rotation_acceleration.has_previous);
+}
+
+static void clamping_at_the_lower_boundary_resets_acceleration_history(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 2);
+    ui_controller_rotate(&fixture.ui, -1, 1000, 2300);
+
+    ui_controller_rotate(&fixture.ui, -1, 1040, 2320);
+
+    HOST_TEST_ASSERT_STREQ("0", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_TRUE(!fixture.ui.rotation_acceleration.has_previous);
+}
+
+static void fast_home_rotation_still_moves_one_recipe_per_detent(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 100);
+
+    ui_controller_rotate(&fixture.ui, 1, 1040, 120);
+
+    HOST_TEST_ASSERT_STREQ("手冲 · 中细",
+                            ui_controller_view_data(&fixture.ui)->recipe_name);
+}
+
+static void fast_step_navigation_still_moves_one_step_per_detent(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    ui_controller_press_down(&fixture.ui, 100);
+    fixture_tick(&fixture, 2100);
+    ui_controller_press_up(&fixture.ui, 2101);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2200);
+
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2220);
+
+    HOST_TEST_ASSERT_EQ_INT(2, ui_controller_view_data(&fixture.ui)->step_index);
+}
+
+static void fast_settings_navigation_still_moves_one_item_per_detent(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    ui_controller_rotate(&fixture.ui, -1, 1000, 100);
+    ui_controller_short_press(&fixture.ui, 200);
+    ui_controller_rotate(&fixture.ui, 1, 1100, 300);
+
+    ui_controller_rotate(&fixture.ui, 1, 1140, 320);
+
+    HOST_TEST_ASSERT_EQ_INT(2, ui_controller_view_data(&fixture.ui)->settings_index);
 }
 
 static void step_add_requires_confirmation_before_copying_the_current_step(void)
@@ -1123,7 +1280,7 @@ static void step_confirmation_locks_rotation_and_horizontal_navigation(void)
     ui_controller_swipe_metric(&fixture.ui, -1);
     ui_controller_add_step(&fixture.ui);
 
-    ui_controller_rotate(&fixture.ui, 1, 2150);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2150);
     ui_controller_swipe_metric(&fixture.ui, 1);
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(4, view->metric_index);
@@ -1225,10 +1382,10 @@ static void step_page_copies_adds_and_requires_confirmation_for_delete_within_on
     HOST_TEST_ASSERT_STREQ("最多 5 步", view->caption);
     ui_controller_short_press(&fixture.ui, 2500);
     HOST_TEST_ASSERT_EQ_INT(5, ui_controller_view_data(&fixture.ui)->step_count);
-    ui_controller_rotate(&fixture.ui, 1, 2550);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2550);
     HOST_TEST_ASSERT_STREQ("上滑添加 · 下滑删除",
                            ui_controller_view_data(&fixture.ui)->caption);
-    ui_controller_rotate(&fixture.ui, -1, 2575);
+    ui_controller_rotate(&fixture.ui, -1, 0, 2575);
 
     ui_controller_delete_step(&fixture.ui);
     view = ui_controller_view_data(&fixture.ui);
@@ -1276,7 +1433,7 @@ static void edit_long_press_saves_the_persistent_draft_once_without_writing_the_
     fixture_tick(&fixture, 2100);
     ui_controller_press_up(&fixture.ui, 2101);
     ui_controller_short_press(&fixture.ui, 2200);
-    ui_controller_rotate(&fixture.ui, 1, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2300);
     ui_controller_short_press(&fixture.ui, 2400);
     ui_controller_press_down(&fixture.ui, 3000);
     fixture_tick(&fixture, 4999);
@@ -1307,7 +1464,7 @@ static void reference_dose_edit_saves_and_reloads_integer_tenths(void)
     ui_controller_press_up(&fixture.ui, 2101);
     ui_controller_swipe_metric(&fixture.ui, 3);
     ui_controller_short_press(&fixture.ui, 2200);
-    ui_controller_rotate(&fixture.ui, 1, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2300);
     HOST_TEST_ASSERT_EQ_INT(61, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
     ui_controller_short_press(&fixture.ui, 2400);
     ui_controller_press_down(&fixture.ui, 3000);
@@ -1327,18 +1484,53 @@ static void reference_dose_edit_saves_and_reloads_integer_tenths(void)
         recipe_store_persistent_at(&restored, 0)->steps[0].reference_dose_tenths);
 }
 
+static void successful_edit_save_resets_acceleration_history(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+
+    ui_controller_press_down(&fixture.ui, 3000);
+    fixture_tick(&fixture, 5000);
+    ui_controller_press_up(&fixture.ui, 5001);
+
+    HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_HOME,
+                            ui_controller_view_data(&fixture.ui)->screen);
+    HOST_TEST_ASSERT_TRUE(!fixture.ui.rotation_acceleration.has_previous);
+}
+
+static void failed_edit_save_resets_acceleration_without_losing_the_draft(void)
+{
+    ui_fixture_t fixture;
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 1000, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 1040, 2320);
+    fixture.memory.fail_writes = true;
+
+    ui_controller_press_down(&fixture.ui, 3000);
+    fixture_tick(&fixture, 5000);
+    ui_controller_press_up(&fixture.ui, 5001);
+
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->save_failed);
+    HOST_TEST_ASSERT_STREQ("530", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_TRUE(!fixture.ui.rotation_acceleration.has_previous);
+}
+
 static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_draft_open(void)
 {
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
-    ui_controller_rotate(&fixture.ui, -1, 200);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 200);
     ui_controller_press_down(&fixture.ui, 300);
     fixture_tick(&fixture, 2300);
     ui_controller_press_up(&fixture.ui, 2301);
     ui_controller_short_press(&fixture.ui, 2400);
-    ui_controller_rotate(&fixture.ui, 1, 2500);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2500);
     ui_controller_short_press(&fixture.ui, 2600);
     ui_controller_press_down(&fixture.ui, 3000);
     fixture_tick(&fixture, 5000);
@@ -1356,7 +1548,7 @@ static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_dra
     fixture_tick(&fixture, 2100);
     ui_controller_press_up(&fixture.ui, 2101);
     ui_controller_short_press(&fixture.ui, 2200);
-    ui_controller_rotate(&fixture.ui, 1, 2300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 2300);
     ui_controller_short_press(&fixture.ui, 2400);
     fixture.memory.fail_writes = true;
     ui_controller_press_down(&fixture.ui, 3000);
@@ -1390,7 +1582,7 @@ static void settings_has_six_cyclic_items_and_long_press_returns_hierarchy(void)
     const ui_view_data_t *view;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_SETTINGS, view->screen);
@@ -1405,10 +1597,10 @@ static void settings_has_six_cyclic_items_and_long_press_returns_hierarchy(void)
     HOST_TEST_ASSERT_STREQ("旋转选择 · 长按返回", view->hint);
     HOST_TEST_ASSERT_TRUE(view->action_enabled);
 
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     HOST_TEST_ASSERT_EQ_INT(5, ui_controller_view_data(&fixture.ui)->settings_index);
     HOST_TEST_ASSERT_STREQ("6/6", ui_controller_view_data(&fixture.ui)->step_position);
-    ui_controller_rotate(&fixture.ui, 1, 400);
+    ui_controller_rotate(&fixture.ui, 1, 0, 400);
     HOST_TEST_ASSERT_EQ_INT(0, ui_controller_view_data(&fixture.ui)->settings_index);
     ui_controller_short_press(&fixture.ui, 500);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_WIFI,
@@ -1440,9 +1632,9 @@ static void language_page_opens_with_the_persisted_language_pending(void)
     HOST_TEST_ASSERT_EQ_INT(SETTINGS_STORE_OK,
                             settings_store_set_language(&fixture.settings,
                                                         I18N_LANGUAGE_EN));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -1457,11 +1649,11 @@ static void language_rotation_changes_only_the_pending_selection(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
-    ui_controller_rotate(&fixture.ui, 1, 500);
+    ui_controller_rotate(&fixture.ui, 1, 0, 500);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(I18N_LANGUAGE_EN, view->language_index);
@@ -1476,11 +1668,11 @@ static void confirming_language_persists_once_and_immediately_rebuilds_english_v
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
-    ui_controller_rotate(&fixture.ui, 1, 500);
+    ui_controller_rotate(&fixture.ui, 1, 0, 500);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.memory.settings_write_count);
 
     ui_controller_short_press(&fixture.ui, 600);
@@ -1501,11 +1693,11 @@ static void failed_language_write_keeps_current_language_and_reports_storage_err
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
-    ui_controller_rotate(&fixture.ui, 1, 500);
+    ui_controller_rotate(&fixture.ui, 1, 0, 500);
     fixture.memory.fail_writes = true;
     ui_controller_short_press(&fixture.ui, 600);
 
@@ -1525,9 +1717,9 @@ static void language_page_exposes_localized_options_and_actions(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -1547,11 +1739,11 @@ static void long_press_discards_an_unconfirmed_language_selection(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, -1, 300);
+    ui_controller_rotate(&fixture.ui, -1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
-    ui_controller_rotate(&fixture.ui, 1, 500);
+    ui_controller_rotate(&fixture.ui, 1, 0, 500);
     ui_controller_press_down(&fixture.ui, 600);
     fixture_tick(&fixture, 2600);
     ui_controller_press_up(&fixture.ui, 2601);
@@ -1570,7 +1762,7 @@ static void unconfigured_wifi_page_offers_local_provisioning_without_demo_creden
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
 
@@ -1594,7 +1786,7 @@ static void unconfigured_wifi_short_press_starts_a_local_provisioning_session(vo
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1611,7 +1803,7 @@ static void physical_short_press_shows_softap_starting_before_credentials_are_re
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_press_down(&fixture.ui, 400);
@@ -1634,7 +1826,7 @@ static void softap_start_failure_is_visible_without_exposing_unusable_credential
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1657,7 +1849,7 @@ static void provisioning_wifi_page_exposes_session_credentials_and_fixed_setup_u
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1687,7 +1879,7 @@ static void long_press_cancels_starting_ready_and_failed_provisioning(void)
     for (uint8_t state = 0; state < 3; ++state) {
         ui_fixture_t fixture;
         fixture_init(&fixture);
-        ui_controller_rotate(&fixture.ui, -1, 100);
+        ui_controller_rotate(&fixture.ui, -1, 0, 100);
         ui_controller_short_press(&fixture.ui, 200);
         ui_controller_short_press(&fixture.ui, 300);
         ui_controller_short_press(&fixture.ui, 400);
@@ -1728,7 +1920,7 @@ static void connected_wifi_page_shows_the_actual_station_ssid_and_ip(void)
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_got_ip(&fixture.wifi,
                                                    "192.168.1.50"));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
 
@@ -1758,7 +1950,7 @@ static void wifi_page_refreshes_from_connecting_to_connected_without_input(void)
                             wifi_credentials_store_save(&fixture.wifi.credentials,
                                                         &credentials));
     wifi_manager_start(&fixture.wifi);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
 
@@ -1796,7 +1988,7 @@ static void failed_wifi_page_keeps_the_attempted_ssid_and_offers_reprovisioning(
     wifi_manager_start(&fixture.wifi);
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_connection_failed(&fixture.wifi));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
 
@@ -1827,7 +2019,7 @@ static void failed_wifi_short_press_starts_provisioning_without_connected_confir
     wifi_manager_start(&fixture.wifi);
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_connection_failed(&fixture.wifi));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1850,7 +2042,7 @@ static void connecting_wifi_short_press_starts_provisioning_without_connected_co
                             wifi_credentials_store_save(&fixture.wifi.credentials,
                                                         &credentials));
     wifi_manager_start(&fixture.wifi);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1876,7 +2068,7 @@ static void connected_reprovisioning_requires_a_second_confirming_short_press(vo
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_got_ip(&fixture.wifi,
                                                    "192.168.1.50"));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1914,7 +2106,7 @@ static void disconnect_during_reprovision_confirmation_cancels_the_pending_confi
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_got_ip(&fixture.wifi,
                                                    "192.168.1.50"));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
     ui_controller_short_press(&fixture.ui, 300);
     ui_controller_short_press(&fixture.ui, 400);
@@ -1936,9 +2128,9 @@ static void info_page_uses_real_identity_and_marks_ip_unavailable_without_networ
 
     fixture_init(&fixture);
     strcpy(fixture.wifi.ap_name, "BOCHOY-GW-A1B2");
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 2, 300);
+    ui_controller_rotate(&fixture.ui, 2, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -1974,9 +2166,9 @@ static void info_page_shows_the_connected_network_ip(void)
     HOST_TEST_ASSERT_EQ_INT(WIFI_MANAGER_OK,
                             wifi_manager_on_got_ip(&fixture.wifi,
                                                    "192.168.1.50"));
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 2, 300);
+    ui_controller_rotate(&fixture.ui, 2, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     HOST_TEST_ASSERT_STREQ("192.168.1.50",
@@ -1988,9 +2180,9 @@ static void info_short_press_returns_to_the_selected_settings_item(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 2, 300);
+    ui_controller_rotate(&fixture.ui, 2, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
     ui_controller_short_press(&fixture.ui, 500);
 
@@ -2006,9 +2198,9 @@ static void safety_page_exposes_the_warning_and_acknowledgement_action(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 3, 300);
+    ui_controller_rotate(&fixture.ui, 3, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -2028,9 +2220,9 @@ static void safety_acknowledgement_returns_to_the_selected_settings_item(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 3, 300);
+    ui_controller_rotate(&fixture.ui, 3, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
     ui_controller_short_press(&fixture.ui, 500);
 
@@ -2044,9 +2236,9 @@ static void ota_page_exposes_the_prototype_demo_version_and_check_action(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 4, 300);
+    ui_controller_rotate(&fixture.ui, 4, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -2202,7 +2394,7 @@ static void bind_rotation_selects_one_result_and_short_press_pairs_only_it(void)
     pairing.result_count = 2;
     ui_controller_tick(&fixture.ui, 0);
 
-    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_rotate(&fixture.ui, 1, 0, 100);
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_STREQ("CRYSTAL-B", view->subtitle);
     HOST_TEST_ASSERT_STREQ("-55 dBm", view->detail_values[1]);
@@ -2270,9 +2462,9 @@ static void settings_pairing_success_also_returns_home(void)
         .address = {1}, .address_type = 1, .name = "CRYSTAL-A",
     };
     pairing.result_count = 1;
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 1, 300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
     ui_controller_short_press(&fixture.ui, 500);
     HOST_TEST_ASSERT_EQ_INT(1, pairing.pair_calls);
@@ -2318,7 +2510,7 @@ static void connecting_bind_page_locks_rotation_and_repeat_pairing(void)
     });
     ui_controller_tick(&fixture.ui, 0);
 
-    ui_controller_rotate(&fixture.ui, 1, 100);
+    ui_controller_rotate(&fixture.ui, 1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -2333,9 +2525,9 @@ static void bind_page_reflects_the_latest_snapshot_and_dynamic_action(void)
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 1, 300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
 
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
@@ -2367,9 +2559,9 @@ static void bind_short_press_disconnects_and_reconnects_only_after_async_snapsho
     ui_fixture_t fixture;
 
     fixture_init(&fixture);
-    ui_controller_rotate(&fixture.ui, -1, 100);
+    ui_controller_rotate(&fixture.ui, -1, 0, 100);
     ui_controller_short_press(&fixture.ui, 200);
-    ui_controller_rotate(&fixture.ui, 1, 300);
+    ui_controller_rotate(&fixture.ui, 1, 0, 300);
     ui_controller_short_press(&fixture.ui, 400);
     ui_controller_short_press(&fixture.ui, 500);
     HOST_TEST_ASSERT_EQ_INT(1, fixture.demo.fake.disconnect_calls);
@@ -2416,7 +2608,7 @@ static void connection_badge_uses_the_latest_snapshot_across_screens(void)
     HOST_TEST_ASSERT_TRUE(!view->grinder_connected);
     HOST_TEST_ASSERT_STREQ("未连接", view->connection_text);
 
-    ui_controller_rotate(&fixture.ui, -1, 200);
+    ui_controller_rotate(&fixture.ui, -1, 0, 200);
     ui_controller_short_press(&fixture.ui, 300);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_EQ_INT(UI_SCREEN_SETTINGS, view->screen);
@@ -2600,6 +2792,17 @@ int main(void)
     HOST_TEST_RUN(edit_long_press_opens_a_draft_and_numeric_rotation_changes_only_the_draft);
     HOST_TEST_RUN(numeric_edit_value_blinks_every_half_second);
     HOST_TEST_RUN(edit_navigation_separates_step_metric_and_value_input_with_clamping);
+    HOST_TEST_RUN(motor_rotation_uses_ten_units_per_detent_at_five_times_speed);
+    HOST_TEST_RUN(feed_rotation_uses_one_unit_per_detent_at_ten_times_speed);
+    HOST_TEST_RUN(reference_dose_rotation_uses_point_one_gram_detents_at_ten_times_speed);
+    HOST_TEST_RUN(accumulated_rotation_delta_is_not_amplified_again);
+    HOST_TEST_RUN(exiting_and_reentering_numeric_input_restores_single_speed);
+    HOST_TEST_RUN(switching_metric_fields_restores_single_speed);
+    HOST_TEST_RUN(clamping_at_a_metric_boundary_resets_acceleration_history);
+    HOST_TEST_RUN(clamping_at_the_lower_boundary_resets_acceleration_history);
+    HOST_TEST_RUN(fast_home_rotation_still_moves_one_recipe_per_detent);
+    HOST_TEST_RUN(fast_step_navigation_still_moves_one_step_per_detent);
+    HOST_TEST_RUN(fast_settings_navigation_still_moves_one_item_per_detent);
     HOST_TEST_RUN(step_add_requires_confirmation_before_copying_the_current_step);
     HOST_TEST_RUN(add_confirmation_cancel_preserves_the_current_draft);
     HOST_TEST_RUN(add_confirmation_long_press_cancels_without_saving_the_recipe);
@@ -2609,6 +2812,8 @@ int main(void)
     HOST_TEST_RUN(step_page_copies_adds_and_requires_confirmation_for_delete_within_one_to_five);
     HOST_TEST_RUN(edit_long_press_saves_the_persistent_draft_once_without_writing_the_grinder);
     HOST_TEST_RUN(reference_dose_edit_saves_and_reloads_integer_tenths);
+    HOST_TEST_RUN(successful_edit_save_resets_acceleration_history);
+    HOST_TEST_RUN(failed_edit_save_resets_acceleration_without_losing_the_draft);
     HOST_TEST_RUN(free_recipe_save_updates_only_free_and_storage_failure_keeps_the_draft_open);
     HOST_TEST_RUN(settings_has_six_cyclic_items_and_long_press_returns_hierarchy);
     HOST_TEST_RUN(language_page_opens_with_the_persisted_language_pending);

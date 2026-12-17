@@ -98,7 +98,8 @@ void app_runtime_handle_input(app_runtime_t *runtime, const app_input_t *input,
 {
     switch (input->type) {
     case APP_INPUT_ROTATE:
-        ui_controller_rotate(&runtime->ui, input->value, now_ms);
+        ui_controller_rotate(&runtime->ui, input->value, input->occurred_at_ms,
+                             now_ms);
         break;
     case APP_INPUT_PRESS_DOWN:
         ui_controller_press_down(&runtime->ui, now_ms);

@@ -4,6 +4,7 @@
 #include "actions.h"
 #include "i18n.h"
 #include "settings_store.h"
+#include "rotation_acceleration.h"
 #include "wifi_manager.h"
 
 #define UI_VIEW_TEXT_CAPACITY 256
@@ -125,6 +126,7 @@ typedef struct {
     uint8_t edit_step_index;
     uint8_t edit_metric_index;
     bool editing_value;
+    rotation_acceleration_t rotation_acceleration;
     bool edit_value_visible;
     uint32_t edit_blink_started_at;
     bool edit_free;
@@ -142,7 +144,8 @@ typedef struct {
 void ui_controller_init(ui_controller_t *ui, actions_t *actions, i18n_t *i18n,
                         settings_store_t *settings, wifi_manager_t *wifi);
 void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms);
-void ui_controller_rotate(ui_controller_t *ui, int delta, uint32_t now_ms);
+void ui_controller_rotate(ui_controller_t *ui, int delta,
+                          uint32_t occurred_at_ms, uint32_t now_ms);
 void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms);
 void ui_controller_press_down(ui_controller_t *ui, uint32_t now_ms);
 void ui_controller_press_up(ui_controller_t *ui, uint32_t now_ms);

@@ -40,6 +40,7 @@ typedef enum {
 typedef struct {
     app_input_type_t type;
     int value;
+    uint32_t occurred_at_ms;
 } app_input_t;
 
 bool app_runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage,

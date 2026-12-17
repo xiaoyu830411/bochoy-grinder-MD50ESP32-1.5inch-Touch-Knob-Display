@@ -206,6 +206,7 @@ static void enter_edit(ui_controller_t *ui)
 
 static void save_edit(ui_controller_t *ui)
 {
+    rotation_acceleration_reset(&ui->rotation_acceleration);
     const actions_result_t result = ui->edit_free
         ? actions_set_free(ui->actions, &ui->edit_draft)
         : actions_update_persistent(ui->actions, ui->edit_persistent_index,
@@ -239,8 +240,9 @@ static bool is_settings_subpage(ui_screen_t screen)
            screen == UI_SCREEN_OTA || screen == UI_SCREEN_LANGUAGE;
 }
 
-static int64_t clamp_metric_value(int64_t value, int64_t maximum)
+static int64_t clamp_metric_value(int64_t value, int64_t maximum, bool *clamped)
 {
+    *clamped = value < 0 || value > maximum;
     if (value < 0) {
         return 0;
     }
@@ -257,6 +259,7 @@ static void adjust_edit_metric(ui_controller_t *ui, int delta)
     int64_t current;
     int64_t maximum;
     int64_t increment;
+    bool clamped = false;
 
     switch (ui->edit_metric_index) {
     case 0:
@@ -264,32 +267,36 @@ static void adjust_edit_metric(ui_controller_t *ui, int delta)
         maximum = limits->grind.maximum;
         increment = 10;
         step->grind_setting = (int32_t)clamp_metric_value(
-            current + (int64_t)delta * increment, maximum);
+            current + (int64_t)delta * increment, maximum, &clamped);
         break;
     case 1:
         current = step->motor_value;
         maximum = limits->motor.maximum;
         increment = 10;
         step->motor_value = (int32_t)clamp_metric_value(
-            current + (int64_t)delta * increment, maximum);
+            current + (int64_t)delta * increment, maximum, &clamped);
         break;
     case 2:
         current = step->feed_value;
         maximum = limits->feed.maximum;
         increment = 1;
         step->feed_value = (int32_t)clamp_metric_value(
-            current + (int64_t)delta * increment, maximum);
+            current + (int64_t)delta * increment, maximum, &clamped);
         break;
     case 3:
         current = step->has_reference_dose ? step->reference_dose_tenths : 0;
         maximum = 2000;
         increment = 1;
-        current = clamp_metric_value(current + (int64_t)delta * increment, maximum);
+        current = clamp_metric_value(current + (int64_t)delta * increment, maximum,
+                                     &clamped);
         step->has_reference_dose = current > 0;
         step->reference_dose_tenths = (uint16_t)current;
         break;
     default:
         break;
+    }
+    if (clamped) {
+        rotation_acceleration_reset(&ui->rotation_acceleration);
     }
 }
 
@@ -1006,7 +1013,8 @@ void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
     rebuild_view(ui);
 }
 
-void ui_controller_rotate(ui_controller_t *ui, int delta, uint32_t now_ms)
+void ui_controller_rotate(ui_controller_t *ui, int delta,
+                          uint32_t occurred_at_ms, uint32_t now_ms)
 {
     if (ui->screen == UI_SCREEN_LANGUAGE) {
         int next = ((int)ui->language_draft + delta) % I18N_LANGUAGE_COUNT;
@@ -1032,7 +1040,13 @@ void ui_controller_rotate(ui_controller_t *ui, int delta, uint32_t now_ms)
         }
         ui->edit_step_limit = EDIT_STEP_LIMIT_NONE;
         if (ui->editing_value) {
-            adjust_edit_metric(ui, delta);
+            if (delta == 1 || delta == -1) {
+                const uint8_t multiplier = rotation_acceleration_multiplier(
+                    &ui->rotation_acceleration, delta, occurred_at_ms);
+                adjust_edit_metric(ui, delta * multiplier);
+            } else {
+                adjust_edit_metric(ui, delta);
+            }
         } else if (ui->edit_draft.step_count > 1) {
             int next = (ui->edit_step_index + delta) % ui->edit_draft.step_count;
             if (next < 0) {
@@ -1182,6 +1196,7 @@ void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms)
             ui->delete_confirmation = false;
         } else if (ui->edit_metric_index < 4) {
             ui->editing_value = !ui->editing_value;
+            rotation_acceleration_reset(&ui->rotation_acceleration);
             ui->edit_blink_started_at = now_ms;
             ui->edit_value_visible = ui->editing_value;
         }
