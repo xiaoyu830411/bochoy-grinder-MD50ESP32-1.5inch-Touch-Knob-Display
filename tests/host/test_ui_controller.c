@@ -990,6 +990,80 @@ static void numeric_edit_value_blinks_every_half_second(void)
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
 }
 
+static void rotation_during_the_hidden_phase_makes_the_numeric_value_visible(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    fixture_tick(&fixture, 2700);
+    HOST_TEST_ASSERT_TRUE(!ui_controller_view_data(&fixture.ui)->edit_value_visible);
+
+    ui_controller_rotate(&fixture.ui, 1, 2700, 2750);
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
+static void numeric_value_stays_visible_for_one_second_after_rotation(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 2700, 2750);
+    fixture_tick(&fixture, 3749);
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
+static void rotation_pause_resumes_in_the_visible_phase_after_one_second(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 2700, 2750);
+    fixture_tick(&fixture, 3750);
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
+    fixture_tick(&fixture, 4250);
+    HOST_TEST_ASSERT_TRUE(!ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
+static void reentering_numeric_edit_clears_the_rotation_pause(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 2700, 2750);
+    ui_controller_short_press(&fixture.ui, 2800);
+    ui_controller_short_press(&fixture.ui, 3000);
+    fixture_tick(&fixture, 3500);
+    HOST_TEST_ASSERT_TRUE(!ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
+static void each_numeric_rotation_restarts_the_one_second_pause(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1, 2700, 2750);
+    ui_controller_rotate(&fixture.ui, 1, 3550, 3600);
+    fixture_tick(&fixture, 4599);
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
+static void clamped_numeric_rotation_also_pauses_blinking(void)
+{
+    ui_fixture_t fixture;
+
+    fixture_init(&fixture);
+    fixture_open_numeric_edit(&fixture, 0);
+    ui_controller_rotate(&fixture.ui, 1000, 2700, 2750);
+    HOST_TEST_ASSERT_STREQ("1500", ui_controller_view_data(&fixture.ui)->metric_value);
+    fixture_tick(&fixture, 3749);
+    HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->edit_value_visible);
+}
+
 static void edit_navigation_separates_step_metric_and_value_input_with_clamping(void)
 {
     ui_fixture_t fixture;
@@ -2791,6 +2865,12 @@ int main(void)
     HOST_TEST_RUN(physical_long_press_requires_two_seconds_and_stops_only_once);
     HOST_TEST_RUN(edit_long_press_opens_a_draft_and_numeric_rotation_changes_only_the_draft);
     HOST_TEST_RUN(numeric_edit_value_blinks_every_half_second);
+    HOST_TEST_RUN(rotation_during_the_hidden_phase_makes_the_numeric_value_visible);
+    HOST_TEST_RUN(numeric_value_stays_visible_for_one_second_after_rotation);
+    HOST_TEST_RUN(rotation_pause_resumes_in_the_visible_phase_after_one_second);
+    HOST_TEST_RUN(reentering_numeric_edit_clears_the_rotation_pause);
+    HOST_TEST_RUN(each_numeric_rotation_restarts_the_one_second_pause);
+    HOST_TEST_RUN(clamped_numeric_rotation_also_pauses_blinking);
     HOST_TEST_RUN(edit_navigation_separates_step_metric_and_value_input_with_clamping);
     HOST_TEST_RUN(motor_rotation_uses_ten_units_per_detent_at_five_times_speed);
     HOST_TEST_RUN(feed_rotation_uses_one_unit_per_detent_at_ten_times_speed);

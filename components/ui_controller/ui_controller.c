@@ -1005,8 +1005,17 @@ void ui_controller_tick(ui_controller_t *ui, uint32_t now_ms)
         update_playback_state(ui, now_ms);
     }
     if (ui->editing_value) {
-        ui->edit_value_visible =
-            (uint32_t)(now_ms - ui->edit_blink_started_at) % 1000u < 500u;
+        if (ui->edit_rotation_paused &&
+            (uint32_t)(now_ms - ui->edit_blink_started_at) < 1000u) {
+            ui->edit_value_visible = true;
+        } else {
+            if (ui->edit_rotation_paused) {
+                ui->edit_rotation_paused = false;
+                ui->edit_blink_started_at += 1000u;
+            }
+            ui->edit_value_visible =
+                (uint32_t)(now_ms - ui->edit_blink_started_at) % 1000u < 500u;
+        }
     } else {
         ui->edit_value_visible = false;
     }
@@ -1040,6 +1049,9 @@ void ui_controller_rotate(ui_controller_t *ui, int delta,
         }
         ui->edit_step_limit = EDIT_STEP_LIMIT_NONE;
         if (ui->editing_value) {
+            ui->edit_value_visible = true;
+            ui->edit_rotation_paused = true;
+            ui->edit_blink_started_at = now_ms;
             if (delta == 1 || delta == -1) {
                 const uint8_t multiplier = rotation_acceleration_multiplier(
                     &ui->rotation_acceleration, delta, occurred_at_ms);
@@ -1197,6 +1209,7 @@ void ui_controller_short_press(ui_controller_t *ui, uint32_t now_ms)
         } else if (ui->edit_metric_index < 4) {
             ui->editing_value = !ui->editing_value;
             rotation_acceleration_reset(&ui->rotation_acceleration);
+            ui->edit_rotation_paused = false;
             ui->edit_blink_started_at = now_ms;
             ui->edit_value_visible = ui->editing_value;
         }

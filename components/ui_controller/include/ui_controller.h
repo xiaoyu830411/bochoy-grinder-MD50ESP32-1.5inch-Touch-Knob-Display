@@ -128,6 +128,7 @@ typedef struct {
     bool editing_value;
     rotation_acceleration_t rotation_acceleration;
     bool edit_value_visible;
+    bool edit_rotation_paused;
     uint32_t edit_blink_started_at;
     bool edit_free;
     uint8_t edit_persistent_index;
