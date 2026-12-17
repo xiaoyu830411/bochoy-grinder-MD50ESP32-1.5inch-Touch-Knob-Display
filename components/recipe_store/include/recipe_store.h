@@ -29,7 +29,7 @@ typedef struct {
     int32_t motor_value;
     int32_t feed_value;
     bool has_reference_dose;
-    float reference_dose_grams;
+    uint16_t reference_dose_tenths;
 } recipe_step_t;
 
 typedef struct {
@@ -60,7 +60,8 @@ typedef enum {
     RECIPE_STORE_TOO_MANY,
     RECIPE_STORE_INVALID_RECIPE,
     RECIPE_STORE_NOT_FOUND,
-    RECIPE_STORE_STORAGE_ERROR
+    RECIPE_STORE_STORAGE_ERROR,
+    RECIPE_STORE_FORMAT_ERROR
 } recipe_store_result_t;
 
 typedef enum {

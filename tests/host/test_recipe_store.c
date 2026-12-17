@@ -1,7 +1,6 @@
 #include "recipe_store.h"
 #include "host_test.h"
 
-#include <math.h>
 #include <string.h>
 
 static const recipe_limits_t crystal_limits = {
@@ -112,7 +111,7 @@ static recipe_t valid_recipe(void)
             .motor_value = 1200,
             .feed_value = 88,
             .has_reference_dose = true,
-            .reference_dose_grams = 18.0f,
+            .reference_dose_tenths = 180,
         }},
     };
 
@@ -165,14 +164,43 @@ static void recipe_validation_enforces_the_documented_model(void)
     HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
 
     recipe = valid_recipe();
-    recipe.steps[0].reference_dose_grams = 0.0f;
-    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
-    recipe.steps[0].reference_dose_grams = -1.0f;
-    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
-    recipe.steps[0].reference_dose_grams = NAN;
-    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
     recipe.steps[0].has_reference_dose = false;
+    recipe.steps[0].reference_dose_tenths = 0;
     HOST_TEST_ASSERT_TRUE(recipe_validate(&recipe, &crystal_limits));
+}
+
+static void reference_dose_validation_uses_only_integer_tenths(void)
+{
+    recipe_t recipe = valid_recipe();
+
+    HOST_TEST_ASSERT_TRUE(recipe_validate(&recipe, &crystal_limits));
+}
+
+static void reference_dose_rejects_zero_tenths_when_present(void)
+{
+    recipe_t recipe = valid_recipe();
+
+    recipe.steps[0].reference_dose_tenths = 0;
+    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
+}
+
+static void reference_dose_enforces_the_200_gram_upper_boundary(void)
+{
+    recipe_t recipe = valid_recipe();
+
+    recipe.steps[0].reference_dose_tenths = 2000;
+    HOST_TEST_ASSERT_TRUE(recipe_validate(&recipe, &crystal_limits));
+    recipe.steps[0].reference_dose_tenths = 2001;
+    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
+}
+
+static void reference_dose_requires_zero_tenths_when_absent(void)
+{
+    recipe_t recipe = valid_recipe();
+
+    recipe.steps[0].has_reference_dose = false;
+    recipe.steps[0].reference_dose_tenths = 1;
+    HOST_TEST_ASSERT_TRUE(!recipe_validate(&recipe, &crystal_limits));
 }
 
 static void steps_can_be_added_up_to_five_and_removed_down_to_one(void)
@@ -283,6 +311,27 @@ static void assert_free_name(const recipe_store_t *store, const char *expected)
     if (recipe != NULL) {
         HOST_TEST_ASSERT_STREQ(expected, recipe->name);
     }
+}
+
+static void persistent_group_uses_format_version_two(void)
+{
+    memory_storage_t memory;
+    recipe_store_t store;
+    const recipe_storage_t storage = memory_storage_interface(&memory);
+    const recipe_t recipe = valid_recipe();
+    uint32_t version = 0;
+
+    memory_storage_init(&memory);
+    HOST_TEST_ASSERT_EQ_INT(RECIPE_STORE_OK,
+                            recipe_store_init(&store, &storage, &crystal_limits));
+    HOST_TEST_ASSERT_EQ_INT(RECIPE_STORE_OK,
+                            recipe_store_replace_persistent(&store, &recipe, 1));
+    const memory_value_t *value = memory_storage_find(&memory, "persistent");
+    HOST_TEST_ASSERT_TRUE(value != NULL);
+    if (value != NULL) {
+        memcpy(&version, value->data, sizeof(version));
+    }
+    HOST_TEST_ASSERT_EQ_INT(2, version);
 }
 
 static void free_recipe_is_independent_atomic_and_persistent(void)
@@ -502,8 +551,13 @@ static void pristine_detection_survives_restart_and_treats_an_empty_written_grou
 int main(void)
 {
     HOST_TEST_RUN(recipe_validation_enforces_the_documented_model);
+    HOST_TEST_RUN(reference_dose_validation_uses_only_integer_tenths);
+    HOST_TEST_RUN(reference_dose_rejects_zero_tenths_when_present);
+    HOST_TEST_RUN(reference_dose_enforces_the_200_gram_upper_boundary);
+    HOST_TEST_RUN(reference_dose_requires_zero_tenths_when_absent);
     HOST_TEST_RUN(steps_can_be_added_up_to_five_and_removed_down_to_one);
     HOST_TEST_RUN(persistent_group_replacement_is_atomic_and_persistent);
+    HOST_TEST_RUN(persistent_group_uses_format_version_two);
     HOST_TEST_RUN(free_recipe_is_independent_atomic_and_persistent);
     HOST_TEST_RUN(selection_is_validated_persistent_and_repaired_after_replacement);
     HOST_TEST_RUN(local_persistent_edit_is_atomic_and_keeps_selection);

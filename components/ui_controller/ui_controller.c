@@ -281,12 +281,12 @@ static void adjust_edit_metric(ui_controller_t *ui, int delta)
             current + (int64_t)delta * increment, maximum);
         break;
     case 3:
-        current = step->has_reference_dose ? (int64_t)step->reference_dose_grams : 0;
-        maximum = 200;
+        current = step->has_reference_dose ? step->reference_dose_tenths : 0;
+        maximum = 2000;
         increment = 1;
         current = clamp_metric_value(current + (int64_t)delta * increment, maximum);
         step->has_reference_dose = current > 0;
-        step->reference_dose_grams = (float)current;
+        step->reference_dose_tenths = (uint16_t)current;
         break;
     default:
         break;
@@ -440,8 +440,9 @@ static void rebuild_view(ui_controller_t *ui)
         ui->view.has_reference_dose = step->has_reference_dose;
         if (step->has_reference_dose) {
             snprintf(ui->view.reference_dose_value,
-                     sizeof(ui->view.reference_dose_value), "%g",
-                     (double)step->reference_dose_grams);
+                     sizeof(ui->view.reference_dose_value), "%u.%u",
+                     (unsigned)(step->reference_dose_tenths / 10),
+                     (unsigned)(step->reference_dose_tenths % 10));
         }
         char parameter[96];
         char separator[16];

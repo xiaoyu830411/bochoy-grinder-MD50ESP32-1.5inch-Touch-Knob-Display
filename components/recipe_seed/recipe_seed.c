@@ -4,7 +4,7 @@
     {                                                                            \
         .label = label_value, .grind_setting = grind_value,                      \
         .motor_value = motor_arg, .feed_value = feed_arg,                        \
-        .has_reference_dose = true, .reference_dose_grams = weight_value,        \
+        .has_reference_dose = true, .reference_dose_tenths = weight_value * 10,   \
     }
 
 static const recipe_t persistent_seeds[RECIPE_STORE_MAX_PERSISTENT] = {
@@ -61,12 +61,8 @@ static const recipe_t free_seed = {
     .steps = {SEED_STEP("自由研磨", 750, 500, 16, 16)},
 };
 
-recipe_store_result_t recipe_seed_if_pristine(recipe_store_t *store)
+static recipe_store_result_t seed_all(recipe_store_t *store)
 {
-    if (!recipe_store_is_pristine(store)) {
-        return RECIPE_STORE_OK;
-    }
-
     recipe_store_result_t result = recipe_store_replace_persistent(
         store, persistent_seeds, RECIPE_STORE_MAX_PERSISTENT);
     if (result != RECIPE_STORE_OK) {
@@ -80,4 +76,17 @@ recipe_store_result_t recipe_seed_if_pristine(recipe_store_t *store)
         .type = RECIPE_SELECTION_PERSISTENT,
         .persistent_index = 0,
     });
+}
+
+recipe_store_result_t recipe_seed_if_pristine(recipe_store_t *store)
+{
+    if (!recipe_store_is_pristine(store)) {
+        return RECIPE_STORE_OK;
+    }
+    return seed_all(store);
+}
+
+recipe_store_result_t recipe_seed_reset(recipe_store_t *store)
+{
+    return seed_all(store);
 }

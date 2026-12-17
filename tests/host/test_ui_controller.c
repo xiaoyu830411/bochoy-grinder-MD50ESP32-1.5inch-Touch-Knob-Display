@@ -604,7 +604,7 @@ static void settled_home_shows_first_step_parameters_and_all_mismatches(void)
     HOST_TEST_ASSERT_STREQ("260", view->motor_value);
     HOST_TEST_ASSERT_STREQ("8", view->feed_value);
     HOST_TEST_ASSERT_TRUE(view->has_reference_dose);
-    HOST_TEST_ASSERT_STREQ("6", view->reference_dose_value);
+    HOST_TEST_ASSERT_STREQ("6.0", view->reference_dose_value);
     HOST_TEST_ASSERT_STREQ("研磨度、转数、下豆值不一致", view->caption);
     HOST_TEST_ASSERT_STREQ("长按编辑方案", view->hint);
 }
@@ -616,7 +616,7 @@ static void settled_home_formats_the_complete_localized_parameter_strip(void)
     fixture_init(&fixture);
     fixture_tick(&fixture, 1001);
     const ui_view_data_t *view = ui_controller_view_data(&fixture.ui);
-    HOST_TEST_ASSERT_STREQ("转数 260  |  下豆 8  |  豆重 6",
+    HOST_TEST_ASSERT_STREQ("转数 260  |  下豆 8  |  豆重 6.0",
                            view->parameter_text);
 }
 
@@ -1014,16 +1014,25 @@ static void edit_navigation_separates_step_metric_and_value_input_with_clamping(
     HOST_TEST_ASSERT_STREQ("参考豆重", view->metric_label);
     HOST_TEST_ASSERT_STREQ("", view->metric_unit);
     ui_controller_short_press(&fixture.ui, 2700);
-    ui_controller_rotate(&fixture.ui, -6, 2800);
+    ui_controller_rotate(&fixture.ui, -60, 2800);
     view = ui_controller_view_data(&fixture.ui);
     HOST_TEST_ASSERT_STREQ("0", view->metric_value);
     HOST_TEST_ASSERT_TRUE(!view->has_reference_dose);
     ui_controller_rotate(&fixture.ui, -1, 2900);
     HOST_TEST_ASSERT_STREQ("0", ui_controller_view_data(&fixture.ui)->metric_value);
     ui_controller_rotate(&fixture.ui, 1, 3000);
-    HOST_TEST_ASSERT_STREQ("1", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_STREQ("0.1", ui_controller_view_data(&fixture.ui)->metric_value);
     HOST_TEST_ASSERT_TRUE(ui_controller_view_data(&fixture.ui)->has_reference_dose);
-    ui_controller_short_press(&fixture.ui, 3100);
+    HOST_TEST_ASSERT_EQ_INT(1, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
+    ui_controller_rotate(&fixture.ui, 1, 3300);
+    HOST_TEST_ASSERT_STREQ("0.2", ui_controller_view_data(&fixture.ui)->metric_value);
+    ui_controller_rotate(&fixture.ui, 1, 3600);
+    HOST_TEST_ASSERT_STREQ("0.3", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_EQ_INT(3, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
+    ui_controller_rotate(&fixture.ui, 1997, 3900);
+    HOST_TEST_ASSERT_STREQ("200.0", ui_controller_view_data(&fixture.ui)->metric_value);
+    HOST_TEST_ASSERT_EQ_INT(2000, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
+    ui_controller_short_press(&fixture.ui, 4000);
     ui_controller_swipe_metric(&fixture.ui, 1);
     HOST_TEST_ASSERT_EQ_INT(4, ui_controller_view_data(&fixture.ui)->metric_index);
     ui_controller_swipe_metric(&fixture.ui, 1);
@@ -1285,6 +1294,37 @@ static void edit_long_press_saves_the_persistent_draft_once_without_writing_the_
                             actions_status(&fixture.actions).phase);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.set_params_calls);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.demo.fake.start_calls);
+}
+
+static void reference_dose_edit_saves_and_reloads_integer_tenths(void)
+{
+    ui_fixture_t fixture;
+    recipe_store_t restored;
+
+    fixture_init(&fixture);
+    ui_controller_press_down(&fixture.ui, 100);
+    fixture_tick(&fixture, 2100);
+    ui_controller_press_up(&fixture.ui, 2101);
+    ui_controller_swipe_metric(&fixture.ui, 3);
+    ui_controller_short_press(&fixture.ui, 2200);
+    ui_controller_rotate(&fixture.ui, 1, 2300);
+    HOST_TEST_ASSERT_EQ_INT(61, fixture.ui.edit_draft.steps[0].reference_dose_tenths);
+    ui_controller_short_press(&fixture.ui, 2400);
+    ui_controller_press_down(&fixture.ui, 3000);
+    fixture_tick(&fixture, 5000);
+    ui_controller_press_up(&fixture.ui, 5001);
+
+    HOST_TEST_ASSERT_EQ_INT(61,
+        recipe_store_persistent_at(&fixture.store, 0)->steps[0].reference_dose_tenths);
+    const recipe_storage_t storage = {
+        .context = &fixture.memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    HOST_TEST_ASSERT_EQ_INT(RECIPE_STORE_OK,
+                            recipe_store_init(&restored, &storage, &crystal_limits));
+    HOST_TEST_ASSERT_EQ_INT(61,
+        recipe_store_persistent_at(&restored, 0)->steps[0].reference_dose_tenths);
 }
 
 static void free_recipe_save_updates_only_free_and_storage_failure_keeps_the_draft_open(void)
@@ -2568,6 +2608,7 @@ int main(void)
     HOST_TEST_RUN(vertical_swipe_cancels_delete_confirmation_without_changing_the_draft);
     HOST_TEST_RUN(step_page_copies_adds_and_requires_confirmation_for_delete_within_one_to_five);
     HOST_TEST_RUN(edit_long_press_saves_the_persistent_draft_once_without_writing_the_grinder);
+    HOST_TEST_RUN(reference_dose_edit_saves_and_reloads_integer_tenths);
     HOST_TEST_RUN(free_recipe_save_updates_only_free_and_storage_failure_keeps_the_draft_open);
     HOST_TEST_RUN(settings_has_six_cyclic_items_and_long_press_returns_hierarchy);
     HOST_TEST_RUN(language_page_opens_with_the_persisted_language_pending);

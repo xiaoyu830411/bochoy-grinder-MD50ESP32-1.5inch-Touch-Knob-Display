@@ -29,7 +29,9 @@
 | `grindSetting` | int | 必填，0–1500（设备原生刻度） |
 | `motorValue` | int | 必填，0–1500 |
 | `feedValue` | int | 必填，0–150 |
-| `referenceDoseGrams` | number | 可选，>0；仅显示，不参与控制 |
+| `referenceDoseGrams` | number | 可选，0.1–200.0 g，0.1 g 步进；未设置时省略 |
+
+`referenceDoseGrams` 仅用于显示，不参与控制。接受数值等价的 `18`、`18.0`、`18.00`；只接受 0.1 g 整数倍。`16.55`、零、负数、超过 200.0、字符串、`null` 等均返回 400 `validation`，且不改变原方案。未设置时响应省略该字段，不发送 0。
 
 容量：**持久组最多 20 个 Recipe + 1 个自由预设**。持久组与自由预设均持久化；重启后恢复全部方案与上次选中项。
 
@@ -73,7 +75,7 @@
 **整组覆盖持久组**（无条件替换，无合并、无优先级）。Body：`{ "recipes": [Recipe…] }`，0–20 个（空数组 = 清空持久组）。
 
 - 200：`{ "ok": true, "count": 12 }`
-- 400：`{ "error": "validation", "details": "…" }`（字段缺失/越界/非整数）
+- 400：`{ "error": "validation", "details": "…" }`（字段缺失/越界/类型或精度不符）
 - 400：`{ "error": "too_many", "max": 20 }`
 - 503：`{ "error": "gateway_busy", "activity": "playback", "recipe": "三明治", "step": 2, "steps": 3 }`
 

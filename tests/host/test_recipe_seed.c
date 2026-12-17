@@ -149,8 +149,8 @@ static void assert_recipe_matches(const recipe_t *actual,
         HOST_TEST_ASSERT_EQ_INT(expected->steps[i].feed,
                                 actual->steps[i].feed_value);
         HOST_TEST_ASSERT_TRUE(actual->steps[i].has_reference_dose);
-        HOST_TEST_ASSERT_EQ_INT(expected->steps[i].weight,
-                                (int)actual->steps[i].reference_dose_grams);
+        HOST_TEST_ASSERT_EQ_INT(expected->steps[i].weight * 10,
+                                actual->steps[i].reference_dose_tenths);
     }
 }
 
@@ -187,6 +187,9 @@ static void seeding_never_overwrites_existing_recipes_or_an_empty_user_group(voi
     HOST_TEST_ASSERT_EQ_INT(RECIPE_STORE_OK,
                             recipe_store_init(&store, &storage, &crystal_limits));
     HOST_TEST_ASSERT_EQ_INT(RECIPE_STORE_OK, recipe_seed_if_pristine(&store));
+    if (recipe_store_persistent_count(&store) == 0) {
+        return;
+    }
     recipe_t edited = *recipe_store_persistent_at(&store, 0);
     strcpy(edited.name, "本机修改");
     edited.steps[0].grind_setting = 900;

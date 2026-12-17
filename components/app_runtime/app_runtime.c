@@ -8,11 +8,16 @@ static bool runtime_init(app_runtime_t *runtime, const recipe_storage_t *storage
                          const char *chinese_pack, const char *english_pack)
 {
     memset(runtime, 0, sizeof(*runtime));
-    if (recipe_store_init(&runtime->store, storage, &(recipe_limits_t){
+    recipe_store_result_t recipe_result = recipe_store_init(
+        &runtime->store, storage, &(recipe_limits_t){
             .grind = {.minimum = 0, .maximum = 1500},
             .motor = {.minimum = 0, .maximum = 1500},
             .feed = {.minimum = 0, .maximum = 150},
-        }) != RECIPE_STORE_OK ||
+        });
+    if (recipe_result == RECIPE_STORE_FORMAT_ERROR) {
+        recipe_result = recipe_seed_reset(&runtime->store);
+    }
+    if (recipe_result != RECIPE_STORE_OK ||
         settings_store_init(&runtime->settings, storage) != SETTINGS_STORE_OK ||
         recipe_seed_if_pristine(&runtime->store) != RECIPE_STORE_OK) {
         return false;

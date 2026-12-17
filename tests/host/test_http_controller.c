@@ -59,7 +59,7 @@ static recipe_t test_recipe(void)
                 .motor_value = 260,
                 .feed_value = 8,
                 .has_reference_dose = true,
-                .reference_dose_grams = 18.5f,
+                .reference_dose_tenths = 185,
             },
             {
                 .label = "粗粉",
@@ -353,6 +353,20 @@ static void get_recipes_exports_persistent_free_and_full_step_schema(void)
     cJSON_Delete(root);
 }
 
+static void get_recipes_formats_integer_reference_dose_as_an_exact_decimal(void)
+{
+    http_fixture_t fixture;
+    http_controller_response_t response;
+
+    fixture_init(&fixture);
+    fixture.store.recipes[0].steps[0].reference_dose_tenths = 1;
+    call_controller(&fixture, HTTP_CONTROLLER_GET, "/api/v1/recipes", NULL, 0,
+                    &response);
+
+    HOST_TEST_ASSERT_EQ_INT(200, response.status_code);
+    HOST_TEST_ASSERT_TRUE(strstr(response.body, "\"referenceDoseGrams\":0.1") != NULL);
+}
+
 static void put_persistent_replaces_the_whole_group_without_touching_the_grinder(void)
 {
     static const char body[] =
@@ -394,7 +408,7 @@ static void put_persistent_replaces_the_whole_group_without_touching_the_grinder
     HOST_TEST_ASSERT_EQ_INT(900, first->steps[0].motor_value);
     HOST_TEST_ASSERT_EQ_INT(12, first->steps[0].feed_value);
     HOST_TEST_ASSERT_TRUE(first->steps[0].has_reference_dose);
-    HOST_TEST_ASSERT_TRUE(first->steps[0].reference_dose_grams == 16.5f);
+    HOST_TEST_ASSERT_EQ_INT(165, first->steps[0].reference_dose_tenths);
     HOST_TEST_ASSERT_STREQ("远程二", recipe_store_persistent_at(&fixture.store, 1)->name);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.fake.set_params_calls);
     HOST_TEST_ASSERT_EQ_INT(0, fixture.fake.start_calls);
@@ -640,6 +654,24 @@ static void fractional_step_values_return_validation_details(void)
         HOST_TEST_ASSERT_TRUE(cJSON_IsString(cJSON_GetObjectItemCaseSensitive(root, "details")));
         cJSON_Delete(root);
     }
+    HOST_TEST_ASSERT_EQ_INT(1, recipe_store_persistent_count(&fixture.store));
+    HOST_TEST_ASSERT_STREQ("三明治", recipe_store_persistent_at(&fixture.store, 0)->name);
+}
+
+static void reference_dose_with_multiple_decimal_places_is_rejected(void)
+{
+    static const char body[] =
+        "{\"recipes\":[{\"name\":\"非法豆重\",\"steps\":[{"
+        "\"grindSetting\":500,\"motorValue\":200,\"feedValue\":10,"
+        "\"referenceDoseGrams\":16.55}]}]}";
+    http_fixture_t fixture;
+    http_controller_response_t response;
+
+    fixture_init(&fixture);
+    call_controller(&fixture, HTTP_CONTROLLER_PUT, "/api/v1/recipes", body,
+                    strlen(body), &response);
+
+    HOST_TEST_ASSERT_EQ_INT(400, response.status_code);
     HOST_TEST_ASSERT_EQ_INT(1, recipe_store_persistent_count(&fixture.store));
     HOST_TEST_ASSERT_STREQ("三明治", recipe_store_persistent_at(&fixture.store, 0)->name);
 }
@@ -976,6 +1008,7 @@ int main(void)
     HOST_TEST_RUN(status_reports_the_active_recipe_run_and_playback_phase);
     HOST_TEST_RUN(status_distinguishes_await_next_from_syncing);
     HOST_TEST_RUN(get_recipes_exports_persistent_free_and_full_step_schema);
+    HOST_TEST_RUN(get_recipes_formats_integer_reference_dose_as_an_exact_decimal);
     HOST_TEST_RUN(put_persistent_replaces_the_whole_group_without_touching_the_grinder);
     HOST_TEST_RUN(a_json_nul_escape_cannot_truncate_recipe_strings);
     HOST_TEST_RUN(recipe_run_rejects_replacement_with_the_current_playback_position);
@@ -984,6 +1017,7 @@ int main(void)
     HOST_TEST_RUN(twenty_one_persistent_recipes_are_rejected_with_the_documented_limit);
     HOST_TEST_RUN(malformed_json_returns_validation_details_without_modifying_recipes);
     HOST_TEST_RUN(fractional_step_values_return_validation_details);
+    HOST_TEST_RUN(reference_dose_with_multiple_decimal_places_is_rejected);
     HOST_TEST_RUN(out_of_range_step_values_return_validation_details);
     HOST_TEST_RUN(trailing_garbage_after_valid_json_is_rejected);
     HOST_TEST_RUN(missing_recipe_ids_are_generated_for_persistent_and_free_recipes);

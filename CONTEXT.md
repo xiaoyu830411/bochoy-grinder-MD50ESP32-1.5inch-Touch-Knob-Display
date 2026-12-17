@@ -47,7 +47,7 @@ One stage of a Recipe: a grind setting (0–1500), a motor value (0–1500) and 
 _Avoid_: Stage, phase, Grind Profile
 
 **Reference Dose**:
-An advisory bean weight in grams attached to a Step. Display and prompt only; it never reaches the grinder and is not a control parameter.
+An advisory bean weight attached to a Step: unset (shown as 0 on the Local Panel) or 0.1–200.0 g in 0.1 g increments, with one decimal place when set. Display and prompt only; it never reaches the grinder and is not a control parameter.
 _Avoid_: Target weight, dose setting
 
 **Free Recipe**:

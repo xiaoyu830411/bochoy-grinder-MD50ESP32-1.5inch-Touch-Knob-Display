@@ -66,7 +66,7 @@ static cJSON *recipe_to_json(const recipe_t *recipe)
         cJSON_AddNumberToObject(step, "feedValue", source->feed_value);
         if (source->has_reference_dose) {
             cJSON_AddNumberToObject(step, "referenceDoseGrams",
-                                    source->reference_dose_grams);
+                                    source->reference_dose_tenths / 10.0);
         }
         cJSON_AddItemToArray(steps, step);
     }
@@ -143,7 +143,14 @@ static bool parse_step(const cJSON *json, recipe_step_t *step)
             return false;
         }
         step->has_reference_dose = true;
-        step->reference_dose_grams = (float)dose->valuedouble;
+        const double scaled = dose->valuedouble * 10.0;
+        if (scaled >= 1.0 && scaled <= 2000.0) {
+            const uint16_t tenths = (uint16_t)scaled;
+            if ((double)tenths != scaled) {
+                return false;
+            }
+            step->reference_dose_tenths = tenths;
+        }
     }
     return true;
 }

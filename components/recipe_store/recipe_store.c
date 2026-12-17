@@ -1,6 +1,5 @@
 #include "recipe_store.h"
 
-#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,9 +75,11 @@ static bool step_is_valid(const recipe_step_t *step, const recipe_limits_t *limi
            value_in_range(step->grind_setting, limits->grind) &&
            value_in_range(step->motor_value, limits->motor) &&
            value_in_range(step->feed_value, limits->feed) &&
-           (!step->has_reference_dose ||
-            (isfinite(step->reference_dose_grams) &&
-             step->reference_dose_grams > 0.0f));
+           ((!step->has_reference_dose &&
+             step->reference_dose_tenths == 0) ||
+            (step->has_reference_dose &&
+             step->reference_dose_tenths > 0 &&
+             step->reference_dose_tenths <= 2000));
 }
 
 bool recipe_validate(const recipe_t *recipe, const recipe_limits_t *limits)
@@ -133,7 +134,7 @@ bool recipe_remove_step(recipe_t *recipe, uint8_t index)
     return true;
 }
 
-#define RECIPE_STORE_FORMAT_VERSION 1
+#define RECIPE_STORE_FORMAT_VERSION 2
 #define RECIPE_STORE_PERSISTENT_KEY "persistent"
 #define RECIPE_STORE_FREE_KEY "free"
 #define RECIPE_STORE_SELECTION_KEY "selection"
@@ -204,21 +205,29 @@ static void normalize_selection(recipe_store_t *store)
 
 static recipe_store_result_t load_persistent(recipe_store_t *store)
 {
-    persistent_blob_t *blob = malloc(sizeof(*blob));
+    persistent_blob_t *blob = malloc(sizeof(*blob) + 1024);
     if (blob == NULL) {
         return RECIPE_STORE_STORAGE_ERROR;
     }
 
     size_t actual_size = 0;
     const recipe_storage_result_t read_result = store->storage.read(
-        store->storage.context, RECIPE_STORE_PERSISTENT_KEY, blob, sizeof(*blob),
+        store->storage.context, RECIPE_STORE_PERSISTENT_KEY, blob, sizeof(*blob) + 1024,
         &actual_size);
     if (read_result == RECIPE_STORAGE_NOT_FOUND) {
         free(blob);
         return RECIPE_STORE_OK;
     }
-    if (read_result != RECIPE_STORAGE_OK ||
-        !persistent_blob_is_valid(blob, actual_size, &store->limits)) {
+    if (read_result != RECIPE_STORAGE_OK) {
+        free(blob);
+        return RECIPE_STORE_STORAGE_ERROR;
+    }
+    if (actual_size != sizeof(*blob) ||
+        blob->version != RECIPE_STORE_FORMAT_VERSION) {
+        free(blob);
+        return RECIPE_STORE_FORMAT_ERROR;
+    }
+    if (!persistent_blob_is_valid(blob, actual_size, &store->limits)) {
         free(blob);
         return RECIPE_STORE_STORAGE_ERROR;
     }
@@ -232,24 +241,38 @@ static recipe_store_result_t load_persistent(recipe_store_t *store)
 
 static recipe_store_result_t load_free(recipe_store_t *store)
 {
-    free_blob_t blob;
-    size_t actual_size = 0;
-    const recipe_storage_result_t read_result = store->storage.read(
-        store->storage.context, RECIPE_STORE_FREE_KEY, &blob, sizeof(blob),
-        &actual_size);
-
-    if (read_result == RECIPE_STORAGE_NOT_FOUND) {
-        return RECIPE_STORE_OK;
-    }
-    if (read_result != RECIPE_STORAGE_OK || actual_size != sizeof(blob) ||
-        blob.version != RECIPE_STORE_FORMAT_VERSION ||
-        (blob.present && !recipe_validate(&blob.recipe, &store->limits))) {
+    free_blob_t *blob = malloc(sizeof(*blob) + 1024);
+    if (blob == NULL) {
         return RECIPE_STORE_STORAGE_ERROR;
     }
 
-    store->has_free_recipe = blob.present;
-    store->free_recipe = blob.recipe;
+    size_t actual_size = 0;
+    const recipe_storage_result_t read_result = store->storage.read(
+        store->storage.context, RECIPE_STORE_FREE_KEY, blob, sizeof(*blob) + 1024,
+        &actual_size);
+
+    if (read_result == RECIPE_STORAGE_NOT_FOUND) {
+        free(blob);
+        return RECIPE_STORE_OK;
+    }
+    if (read_result != RECIPE_STORAGE_OK) {
+        free(blob);
+        return RECIPE_STORE_STORAGE_ERROR;
+    }
+    if (actual_size != sizeof(*blob) ||
+        blob->version != RECIPE_STORE_FORMAT_VERSION) {
+        free(blob);
+        return RECIPE_STORE_FORMAT_ERROR;
+    }
+    if (blob->present && !recipe_validate(&blob->recipe, &store->limits)) {
+        free(blob);
+        return RECIPE_STORE_STORAGE_ERROR;
+    }
+
+    store->has_free_recipe = blob->present;
+    store->free_recipe = blob->recipe;
     store->free_key_present = true;
+    free(blob);
     return RECIPE_STORE_OK;
 }
 
@@ -264,7 +287,7 @@ static recipe_store_result_t load_selection(recipe_store_t *store)
     if (read_result == RECIPE_STORAGE_OK) {
         if (actual_size != sizeof(blob) ||
             blob.version != RECIPE_STORE_FORMAT_VERSION) {
-            return RECIPE_STORE_STORAGE_ERROR;
+            return RECIPE_STORE_FORMAT_ERROR;
         }
         store->selection = blob.selection;
     } else if (read_result != RECIPE_STORAGE_NOT_FOUND) {

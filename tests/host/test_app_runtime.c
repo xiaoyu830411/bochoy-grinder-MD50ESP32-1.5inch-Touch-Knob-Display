@@ -119,6 +119,122 @@ static void runtime_boot_seeds_prototype_recipes_and_shows_the_selected_home(voi
                             actions_status(&runtime.actions).phase);
 }
 
+static void incompatible_recipe_format_is_replaced_with_new_seed_without_clearing_settings(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    HOST_TEST_ASSERT_TRUE(app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n"));
+    HOST_TEST_ASSERT_EQ_INT(SETTINGS_STORE_OK,
+                            settings_store_set_language(&runtime.settings,
+                                                        I18N_LANGUAGE_EN));
+    static const char *keys[] = {"persistent", "free", "selection"};
+    const uint32_t legacy_version = 1;
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        memory_value_t *value = memory_find(&memory, keys[i]);
+        HOST_TEST_ASSERT_TRUE(value != NULL);
+        if (value != NULL) {
+            memcpy(value->data, &legacy_version, sizeof(legacy_version));
+        }
+    }
+
+    const bool initialized = app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n");
+    HOST_TEST_ASSERT_TRUE(initialized);
+    if (!initialized) {
+        return;
+    }
+    HOST_TEST_ASSERT_EQ_INT(20, recipe_store_persistent_count(&runtime.store));
+    HOST_TEST_ASSERT_STREQ("三明治", recipe_store_persistent_at(&runtime.store, 0)->name);
+    HOST_TEST_ASSERT_STREQ("自由研磨", recipe_store_free(&runtime.store)->name);
+    HOST_TEST_ASSERT_EQ_INT(0, recipe_store_selection(&runtime.store).persistent_index);
+    HOST_TEST_ASSERT_EQ_INT(60,
+        recipe_store_persistent_at(&runtime.store, 0)->steps[0].reference_dose_tenths);
+    HOST_TEST_ASSERT_EQ_INT(I18N_LANGUAGE_EN,
+                            settings_store_language(&runtime.settings));
+}
+
+static void larger_legacy_persistent_blob_is_replaced_with_new_seed(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    HOST_TEST_ASSERT_TRUE(app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n"));
+    memory_value_t *value = memory_find(&memory, "persistent");
+    HOST_TEST_ASSERT_TRUE(value != NULL);
+    if (value != NULL) {
+        const uint32_t legacy_version = 1;
+        memcpy(value->data, &legacy_version, sizeof(legacy_version));
+        value->size += 4;
+    }
+
+    const bool initialized = app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n");
+    HOST_TEST_ASSERT_TRUE(initialized);
+    if (!initialized) {
+        return;
+    }
+    HOST_TEST_ASSERT_EQ_INT(20, recipe_store_persistent_count(&runtime.store));
+    HOST_TEST_ASSERT_EQ_INT(60,
+        recipe_store_persistent_at(&runtime.store, 0)->steps[0].reference_dose_tenths);
+}
+
+static void larger_legacy_free_blob_is_replaced_with_new_seed(void)
+{
+    app_runtime_t runtime;
+    memory_storage_t memory = {0};
+    const recipe_storage_t storage = {
+        .context = &memory,
+        .read = memory_read,
+        .write = memory_write,
+    };
+    const grinder_snapshot_t snapshot = initial_snapshot();
+    HOST_TEST_ASSERT_TRUE(app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n"));
+    memory_value_t *value = memory_find(&memory, "free");
+    HOST_TEST_ASSERT_TRUE(value != NULL);
+    if (value != NULL) {
+        const uint32_t legacy_version = 1;
+        memcpy(value->data, &legacy_version, sizeof(legacy_version));
+        value->size += 4;
+    }
+
+    const bool initialized = app_runtime_init(
+        &runtime, &storage, &snapshot,
+        "status.comparing=待比较\n",
+        "status.comparing=Checking\n");
+    HOST_TEST_ASSERT_TRUE(initialized);
+    if (!initialized) {
+        return;
+    }
+    HOST_TEST_ASSERT_EQ_INT(20, recipe_store_persistent_count(&runtime.store));
+    HOST_TEST_ASSERT_TRUE(recipe_store_free(&runtime.store) != NULL);
+    HOST_TEST_ASSERT_EQ_INT(160,
+        recipe_store_free(&runtime.store)->steps[0].reference_dose_tenths);
+}
+
 static void runtime_tick_advances_device_actions_and_view_in_order(void)
 {
     app_runtime_t runtime;
@@ -613,6 +729,9 @@ static void crystal_next_step_waits_for_local_confirmation_after_sync(void)
 int main(void)
 {
     HOST_TEST_RUN(runtime_boot_seeds_prototype_recipes_and_shows_the_selected_home);
+    HOST_TEST_RUN(incompatible_recipe_format_is_replaced_with_new_seed_without_clearing_settings);
+    HOST_TEST_RUN(larger_legacy_persistent_blob_is_replaced_with_new_seed);
+    HOST_TEST_RUN(larger_legacy_free_blob_is_replaced_with_new_seed);
     HOST_TEST_RUN(runtime_tick_advances_device_actions_and_view_in_order);
     HOST_TEST_RUN(runtime_network_init_restores_saved_sta_and_injected_gateway_identity);
     HOST_TEST_RUN(runtime_tick_expires_the_provisioning_session);
